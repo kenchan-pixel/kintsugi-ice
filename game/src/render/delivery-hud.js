@@ -143,7 +143,7 @@ export function drawDeliveryCard(ctx, state) {
     ctx.fillStyle = state.isSweeping ? '#EBFBFF' : '#BFD4DC';
     ctx.textAlign = 'center';
     ctx.fillText(
-      state.isSweeping ? 'SWEEPING · -18% FRIC · -44% CURL' : 'HOLD SPACE OR CLICK TO SWEEP',
+      state.isSweeping ? 'SWEEPING · STRAIGHTENS & CARRIES' : 'HOLD SPACE OR CLICK TO SWEEP',
       barX + barW * 0.5,
       sy + 21,
     );
@@ -167,43 +167,20 @@ export function drawDeliveryCard(ctx, state) {
 }
 
 export function drawGoldSeamLegend(ctx, seamCount) {
-  const x = 1012;
-  const y = 118;
-  const w = 230;
-  const h = 62;
+  // Subtle, breathable ice-embedded watermark tucked cleanly right of the BACK line (zero text overlap)
+  if (seamCount <= 0) return;
+  const x = 1234;
+  const y = 144;
 
   ctx.save();
-  fillLacquerCard(ctx, x, y, w, h, 10, '#ECC14E');
-
-  // Mini glowing Kintsugi polyline sample
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  ctx.strokeStyle = 'rgba(248, 204, 68, 0.35)';
-  ctx.lineWidth = 8;
-  ctx.beginPath();
-  ctx.moveTo(x + 13, y + 22);
-  ctx.lineTo(x + 25, y + 15);
-  ctx.lineTo(x + 37, y + 25);
-  ctx.lineTo(x + 49, y + 17);
-  ctx.stroke();
-
-  ctx.strokeStyle = '#F7CA48';
-  ctx.lineWidth = 3.6;
-  ctx.stroke();
-
-  ctx.strokeStyle = '#FFF9D6';
-  ctx.lineWidth = 1.4;
-  ctx.stroke();
-
-  ctx.font = '900 12.5px "Segoe UI", system-ui, sans-serif';
-  ctx.fillStyle = '#FFE99D';
-  ctx.textAlign = 'left';
+  ctx.font = '800 11px "Segoe UI", system-ui, sans-serif';
+  ctx.fillStyle = 'rgba(138, 92, 14, 0.90)';
+  ctx.textAlign = 'right';
   ctx.textBaseline = 'middle';
-  ctx.fillText('GOLD SEAM · FAST LANE', x + 57, y + 20);
-
-  ctx.font = '700 10.5px "Segoe UI", system-ui, sans-serif';
-  ctx.fillStyle = '#E0D4BC';
-  ctx.fillText(`-15% FRIC · -30% CURL · +HIT (${seamCount})`, x + 13, y + 44);
+  ctx.fillText(`✦ ${seamCount} KINTSUGI SEAM${seamCount > 1 ? 'S' : ''}`, x, y);
+  ctx.font = '700 9.5px "Segoe UI", system-ui, sans-serif';
+  ctx.fillStyle = 'rgba(116, 82, 22, 0.78)';
+  ctx.fillText('FAST LANE ICE', x, y + 15);
   ctx.restore();
 }
 

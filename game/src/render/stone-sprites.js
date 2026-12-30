@@ -3,48 +3,7 @@
 
 import { SHEET_LAYOUT, TEAM_META, TEAMS, worldToCanvasX, worldToCanvasY } from '../sheet-geometry.js';
 import { evaluateHouseStanding } from '../rules/end-scoring-closest-stones.js';
-import { getRemainingStones, MATCH_PHASES } from '../rules/match-ends.js';
-
-export function drawReserveStoneRack(ctx, assets, state) {
-  const rem = getRemainingStones(state);
-  const rackX = 46;
-  const rackY = 122;
-  const rackW = 108;
-  const rackH = 68;
-
-  ctx.save();
-  // Recessed dark timber tray behind the hog line holding physical unplayed stones
-  ctx.beginPath();
-  ctx.roundRect(rackX, rackY, rackW, rackH, 8);
-  ctx.fillStyle = 'rgba(22, 17, 14, 0.78)';
-  ctx.fill();
-  ctx.lineWidth = 1.4;
-  ctx.strokeStyle = 'rgba(204, 166, 94, 0.52)';
-  ctx.stroke();
-
-  ctx.font = '800 9px "Segoe UI", system-ui, sans-serif';
-  ctx.fillStyle = '#DFC384';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('RESERVE STONES', rackX + rackW * 0.5, rackY + 10);
-
-  const drawRow = (team, count, rowY) => {
-    const shown = Math.min(8, count);
-    for (let i = 0; i < shown; i += 1) {
-      const sx = rackX + 13 + i * 11.6;
-      drawSingleStone(ctx, assets, sx, rowY, 6.2, team, -0.4, { skipShadow: true });
-    }
-    if (shown === 0) {
-      ctx.font = '700 8.5px "Segoe UI", system-ui, sans-serif';
-      ctx.fillStyle = 'rgba(218, 206, 184, 0.44)';
-      ctx.fillText('ALL PLAYED', rackX + rackW * 0.5, rowY + 0.5);
-    }
-  };
-
-  drawRow(TEAMS.VERMILION, rem[TEAMS.VERMILION], rackY + 30);
-  drawRow(TEAMS.INDIGO, rem[TEAMS.INDIGO], rackY + 52);
-  ctx.restore();
-}
+import { MATCH_PHASES } from '../rules/match-ends.js';
 
 export function drawSingleStone(ctx, assets, cx, cy, radiusPx, team, angle, options = {}) {
   const spriteSize = radiusPx * 2.26;
@@ -144,13 +103,13 @@ export function drawAllStones(ctx, assets, state, previewStone = null) {
       ctx.lineTo(worldToCanvasX(b.x), worldToCanvasY(b.y));
       ctx.strokeStyle =
         s.team === TEAMS.VERMILION
-          ? `rgba(222, 62, 46, ${0.08 + 0.42 * t})`
-          : `rgba(38, 102, 186, ${0.08 + 0.42 * t})`;
-      ctx.lineWidth = 4 + 14 * t;
+          ? `rgba(226, 56, 38, ${0.14 + 0.58 * t})`
+          : `rgba(34, 102, 192, ${0.14 + 0.58 * t})`;
+      ctx.lineWidth = 6 + 18 * t;
       ctx.stroke();
 
-      ctx.strokeStyle = `rgba(255, 255, 255, ${0.06 + 0.42 * t})`;
-      ctx.lineWidth = 1.5 + 4.5 * t;
+      ctx.strokeStyle = `rgba(255, 255, 255, ${0.10 + 0.52 * t})`;
+      ctx.lineWidth = 2 + 6 * t;
       ctx.stroke();
     }
     ctx.restore();

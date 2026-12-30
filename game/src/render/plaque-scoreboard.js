@@ -142,13 +142,13 @@ export function drawPlaqueScoreboard(ctx, state, uiOptions = {}) {
     isFinal,
   });
 
-  // 4. Sculpted HAMMER badge plaque (unmistakable icon + team name)
+  // 4. Sculpted HAMMER badge plaque (shows active last-stone holder during play; winning hammer result on FINAL)
   const hamX = 836;
   const hamY = 12;
   const hamW = 246;
   const hamH = 64;
-  const hamTeam = state.hammer;
-  const hamMeta = TEAM_META[hamTeam];
+  const displayTeam = isFinal && state.winner ? state.winner : state.hammer;
+  const displayMeta = TEAM_META[displayTeam];
 
   drawPlaqueCard(ctx, hamX, hamY, hamW, hamH, '#EBBF4E', 'rgba(235, 191, 78, 0.14)');
   drawHammerIcon(ctx, hamX + 28, hamY + 33, 1.42);
@@ -156,11 +156,11 @@ export function drawPlaqueScoreboard(ctx, state, uiOptions = {}) {
   ctx.textAlign = 'left';
   ctx.font = '800 11px "Segoe UI", system-ui, sans-serif';
   ctx.fillStyle = '#ECCA6E';
-  ctx.fillText('HAMMER · LAST STONE', hamX + 52, hamY + 20);
+  ctx.fillText(isFinal ? 'FINAL · HAMMER WINNER' : 'HAMMER · LAST STONE', hamX + 52, hamY + 20);
 
   ctx.font = '900 24px "Segoe UI", system-ui, sans-serif';
-  ctx.fillStyle = hamTeam === TEAMS.VERMILION ? '#FF9486' : '#96CAFF';
-  ctx.fillText(hamMeta.name, hamX + 52, hamY + 46);
+  ctx.fillStyle = displayTeam === TEAMS.VERMILION ? '#FF9486' : '#96CAFF';
+  ctx.fillText(displayMeta.name, hamX + 52, hamY + 46);
 
   // 5. Compact utility controls on far right
   const btnLabels = {
@@ -236,18 +236,18 @@ function drawTeamLinescoreRow(ctx, opts) {
   ctx.textBaseline = 'middle';
   ctx.fillText(label, boardX + 27, midY - 4);
 
-  // Remaining stones row (up to 8 crisp stone pips directly beneath team name)
+  // Remaining stones row (up to 8 crisp high-contrast stone pips directly beneath team name)
   const pipCount = Math.min(8, totalStones);
   for (let i = 0; i < pipCount; i += 1) {
-    const px = boardX + 30 + i * 11;
+    const px = boardX + 30 + i * 11.5;
     const py = rowY + rowH - 4.5;
     const hasRock = i < remaining;
     ctx.beginPath();
-    ctx.arc(px, py, 3.1, 0, Math.PI * 2);
-    ctx.fillStyle = hasRock ? dotColor : 'rgba(255, 255, 255, 0.08)';
+    ctx.arc(px, py, 3.6, 0, Math.PI * 2);
+    ctx.fillStyle = hasRock ? dotColor : 'rgba(255, 255, 255, 0.10)';
     ctx.fill();
-    ctx.lineWidth = 1;
-    ctx.strokeStyle = hasRock ? '#FBE9C4' : 'rgba(220, 200, 165, 0.25)';
+    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = hasRock ? '#FFF2CE' : 'rgba(220, 200, 165, 0.34)';
     ctx.stroke();
   }
 

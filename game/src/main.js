@@ -15,7 +15,7 @@ import { drawHouseAndLines, drawIceBackdrop, drawRinkFrame } from './render/shee
 import { drawGoldSeams, drawSeamSparksAndCallouts } from './render/gold-seam-render.js';
 import { drawBrushTrailAndBroom } from './render/brush-trail.js';
 import { drawAimAndGhostTrajectory } from './render/aim-prediction-line.js';
-import { drawAllStones, drawReserveStoneRack } from './render/stone-sprites.js';
+import { drawAllStones } from './render/stone-sprites.js';
 import { drawPlaqueScoreboard, SCOREBOARD_BUTTONS } from './render/plaque-scoreboard.js';
 import { drawHouseCamInset } from './render/house-cam-inset.js';
 import {
@@ -29,7 +29,7 @@ import {
 import { attachDeliveryControls } from './input/delivery-controls.js';
 import { createSweepControls } from './input/sweep-controls.js';
 import { createProceduralIceSounds } from './audio/procedural-ice-sounds.js';
-import { loadExhibitionByName } from './exhibition-scenes.js';
+import { loadClubScenario } from './rules/club-scenarios.js';
 
 const canvas = document.getElementById('curling-canvas');
 const ctx = canvas.getContext('2d');
@@ -71,9 +71,9 @@ function startNewMatch(options = {}) {
   menuDrawer.classList.add('hidden');
 }
 
-function startExhibition(name, seed = 7, freeze = false) {
-  state = loadExhibitionByName(name, seed);
-  frozenShotView = freeze;
+function startClubScenario(scenarioId, seed = 7, pauseMotion = false) {
+  state = loadClubScenario(scenarioId, seed);
+  frozenShotView = pauseMotion;
   aiThinkTimer = 0.6;
   sweepControls.reset();
   menuDrawer.classList.add('hidden');
@@ -137,10 +137,10 @@ function wireMenuButtons() {
   document.getElementById('btn-play-ai-6')?.addEventListener('click', () => startNewMatch({ totalEnds: 6, mode: 'ai', rivalSkipId: 'hana' }));
   document.getElementById('btn-play-ai-4')?.addEventListener('click', () => startNewMatch({ totalEnds: 4, mode: 'ai', rivalSkipId: 'sora' }));
   document.getElementById('btn-play-2p-6')?.addEventListener('click', () => startNewMatch({ totalEnds: 8, mode: '2p' }));
-  document.getElementById('btn-ex-cover')?.addEventListener('click', () => startExhibition('cover', 7, false));
-  document.getElementById('btn-ex-aim')?.addEventListener('click', () => startExhibition('aim', 7, false));
-  document.getElementById('btn-ex-takeout')?.addEventListener('click', () => startExhibition('takeout', 7, false));
-  document.getElementById('btn-ex-final')?.addEventListener('click', () => startExhibition('final', 7, false));
+  document.getElementById('btn-ex-cover')?.addEventListener('click', () => startClubScenario('decider-end', 7, false));
+  document.getElementById('btn-ex-aim')?.addEventListener('click', () => startClubScenario('seam-draw', 7, false));
+  document.getElementById('btn-ex-takeout')?.addEventListener('click', () => startClubScenario('peel-takeout', 7, false));
+  document.getElementById('btn-ex-final')?.addEventListener('click', () => startClubScenario('final-measure', 7, false));
   document.getElementById('btn-close-menu')?.addEventListener('click', () => menuDrawer.classList.add('hidden'));
 }
 
@@ -220,7 +220,6 @@ function renderFrame() {
           angle: state.aim.spinDir > 0 ? -0.55 : 0.55,
         }
       : null;
-  drawReserveStoneRack(ctx, assets, state);
   drawAllStones(ctx, assets, state, previewStone);
 
   // Layer 6: Gold impact sparks & "+ NEW SEAM" in-world callout
@@ -257,10 +256,10 @@ async function boot() {
   assets = await loadBakedAssets();
 
   const params = new URLSearchParams(window.location.search);
-  const shot = params.get('shot');
+  const scenario = params.get('scenario');
   const seed = Number(params.get('seed')) || 7;
-  if (shot) {
-    startExhibition(shot, seed, true);
+  if (scenario) {
+    startClubScenario(scenario, seed, true);
   } else {
     // Open straight into an authentic 8-end, 16-stone championship match vs AI Skip Kenji Sato
     startNewMatch({ totalEnds: 8, mode: 'ai', rivalSkipId: 'kenji' });
