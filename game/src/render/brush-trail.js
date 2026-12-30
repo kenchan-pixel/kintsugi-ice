@@ -1,7 +1,7 @@
-// Renders a silky, luminous melted-frost brush ribbon plus two unmistakable top-down sweepers
-// in warm ivory club vests (zero palette clash with Vermilion/Indigo stones) with bamboo broom shafts.
+// Renders the silky melted-frost brush ribbon and an articulated, grounded top-down curler sweeping
+// ahead of the stone (human shoulder/arm/boot silhouette + warm walnut broom + flying frost spray).
 
-import { SHEET_LAYOUT, TEAM_META, TEAMS, worldToCanvasX, worldToCanvasY } from '../sheet-geometry.js';
+import { SHEET_LAYOUT, TEAMS, worldToCanvasX, worldToCanvasY } from '../sheet-geometry.js';
 
 export function drawBrushTrailAndBroom(ctx, state) {
   const trail = state.brushTrail;
@@ -33,7 +33,7 @@ export function drawBrushTrailAndBroom(ctx, state) {
     const haloGrad = ctx.createLinearGradient(ax, ay, bx, by);
     haloGrad.addColorStop(0, 'rgba(54, 152, 206, 0.14)');
     haloGrad.addColorStop(0.5, 'rgba(66, 166, 222, 0.34)');
-    haloGrad.addColorStop(1, 'rgba(78, 186, 240, 0.54)');
+    haloGrad.addColorStop(1, 'rgba(78, 186, 240, 0.56)');
     traceTrail();
     ctx.strokeStyle = haloGrad;
     ctx.lineWidth = 30;
@@ -43,7 +43,7 @@ export function drawBrushTrailAndBroom(ctx, state) {
     const midGrad = ctx.createLinearGradient(ax, ay, bx, by);
     midGrad.addColorStop(0, 'rgba(168, 228, 252, 0.28)');
     midGrad.addColorStop(0.6, 'rgba(186, 238, 255, 0.62)');
-    midGrad.addColorStop(1, 'rgba(218, 248, 255, 0.86)');
+    midGrad.addColorStop(1, 'rgba(218, 248, 255, 0.88)');
     traceTrail();
     ctx.strokeStyle = midGrad;
     ctx.lineWidth = 19;
@@ -59,7 +59,7 @@ export function drawBrushTrailAndBroom(ctx, state) {
     ctx.lineWidth = 9.5;
     ctx.stroke();
 
-    // 4. Delicate scattered frost mist crystals along swept flanks
+    // 4. Delicate scattered frost crystals along swept flanks
     const n = trail.length;
     for (let i = 4; i < n; i += 4) {
       const pt = trail[i];
@@ -77,7 +77,7 @@ export function drawBrushTrailAndBroom(ctx, state) {
     }
   }
 
-  // Draw top-down sweepers flanking cleanly outside the stone's path with unmistakable ivory vests & bamboo brooms
+  // Articulated top-down curler sweeping ahead of the stone
   if (state.isSweeping && state.activeStoneId !== null) {
     const stone = state.stones.find((s) => s.id === state.activeStoneId);
     if (stone && stone.active) {
@@ -88,9 +88,7 @@ export function drawBrushTrailAndBroom(ctx, state) {
         const heading = Math.atan2(uy, ux);
         const sx = worldToCanvasX(stone.x);
         const sy = worldToCanvasY(stone.y);
-
-        // Clean single lead sweeper on the open upper flank (zero crowding against lower guard/unswept arc!)
-        drawTopDownSweeper(ctx, sx + ux * 16, sy + uy * 16, heading, -1, stone.team, state.sweepTimeSec * 24);
+        drawArticulatedSweeper(ctx, sx + ux * 18, sy + uy * 18, heading, stone.team, state.sweepTimeSec * 24);
       }
     }
   }
@@ -98,66 +96,63 @@ export function drawBrushTrailAndBroom(ctx, state) {
   ctx.restore();
 }
 
-function drawTopDownSweeper(ctx, x, y, heading, side, team, strokePhase) {
-  const accent = team === TEAMS.VERMILION ? TEAM_META.vermilion.color : TEAM_META.indigo.color;
+function drawArticulatedSweeper(ctx, x, y, heading, team, strokePhase) {
+  const isVerm = team === TEAMS.VERMILION;
+  const jacket = isVerm ? '#B82E22' : '#1A457C';
+  const jacketDark = isVerm ? '#5E130C' : '#0B203E';
+  const jacketHi = isVerm ? '#E25848' : '#356EB8';
 
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(heading);
 
-  // Cleanly spaced off the stone's upper flank so silhouette NEVER overlaps or looks like a stone
-  const bodyX = 14;
-  const bodyY = side * 56;
-  const headX = 36 + Math.sin(strokePhase) * 3;
-  const headY = Math.sin(strokePhase) * 8;
+  // Positioned cleanly above the running corridor (never touching or overlapping the stone silhouette)
+  const torsoX = 12;
+  const torsoY = -58;
+  const padX = 36 + Math.sin(strokePhase) * 3;
+  const padY = Math.sin(strokePhase) * 7;
 
-  // Soft shadow on ice
-  ctx.fillStyle = 'rgba(14, 34, 48, 0.20)';
+  // Grounded boot stride + soft ice shadow beneath athlete
+  ctx.fillStyle = 'rgba(14, 34, 48, 0.22)';
   ctx.beginPath();
-  ctx.ellipse(bodyX + 4, bodyY + 6, 15, 21, side * 0.25, 0, Math.PI * 2);
+  ctx.ellipse(torsoX + 2, torsoY + 7, 22, 14, 0.18, 0, Math.PI * 2);
   ctx.fill();
 
-  const leadHandX = bodyX + 10;
-  const leadHandY = bodyY - side * 20;
-  const trailHandX = bodyX - 6;
-  const trailHandY = bodyY - side * 8;
-
-  // Broom shaft shadow
-  ctx.strokeStyle = 'rgba(16, 32, 44, 0.24)';
-  ctx.lineWidth = 5.2;
-  ctx.lineCap = 'round';
+  // Striding curling shoes peeking cleanly beneath shoulders (gives immediate human-athlete read!)
+  ctx.fillStyle = '#1E2226';
+  ctx.strokeStyle = '#D4DCE2';
+  ctx.lineWidth = 1.1;
   ctx.beginPath();
-  ctx.moveTo(trailHandX + 2, trailHandY + 4);
-  ctx.lineTo(headX + 2, headY + 4);
+  ctx.roundRect(torsoX - 20, torsoY - 8, 12, 6, 3);
+  ctx.roundRect(torsoX + 8, torsoY - 12, 12, 6, 3);
+  ctx.fill();
   ctx.stroke();
 
-  // Warm honey-bamboo broom shaft (reads immediately as a broom, not a stone)
-  ctx.strokeStyle = '#B87B36';
-  ctx.lineWidth = 5.2;
-  ctx.beginPath();
-  ctx.moveTo(trailHandX, trailHandY);
-  ctx.lineTo(headX, headY);
-  ctx.stroke();
-  ctx.strokeStyle = '#F3D284';
-  ctx.lineWidth = 1.8;
-  ctx.beginPath();
-  ctx.moveTo(trailHandX, trailHandY);
-  ctx.lineTo(headX, headY);
-  ctx.stroke();
-
-  // Active broom head + frost cloud directly ahead of stone's running path
+  // Active broom head + bright white frost-spray chevrons directly ahead of the stone
   ctx.save();
-  ctx.translate(headX, headY);
-  const puff = ctx.createRadialGradient(0, 0, 2, 0, 0, 24);
-  puff.addColorStop(0, 'rgba(255, 255, 255, 0.90)');
-  puff.addColorStop(0.55, 'rgba(168, 232, 255, 0.45)');
-  puff.addColorStop(1, 'rgba(168, 232, 255, 0)');
+  ctx.translate(padX, padY);
+  const puff = ctx.createRadialGradient(0, 0, 2, 0, 0, 26);
+  puff.addColorStop(0, 'rgba(255, 255, 255, 0.94)');
+  puff.addColorStop(0.55, 'rgba(164, 232, 255, 0.50)');
+  puff.addColorStop(1, 'rgba(164, 232, 255, 0)');
   ctx.fillStyle = puff;
   ctx.beginPath();
-  ctx.arc(0, 0, 24, 0, Math.PI * 2);
+  ctx.arc(0, 0, 26, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.fillStyle = '#182F42';
+  // Tactile bristle sweep motion chevrons right at broom contact
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(0, 0, 19, -0.55, 0.55);
+  ctx.moveTo(-10, -14);
+  ctx.lineTo(-4, -19);
+  ctx.moveTo(-10, 14);
+  ctx.lineTo(-4, 19);
+  ctx.stroke();
+
+  // Sculpted broom pad
+  ctx.fillStyle = '#172C3D';
   ctx.strokeStyle = '#F6FCFF';
   ctx.lineWidth = 1.8;
   ctx.beginPath();
@@ -166,52 +161,98 @@ function drawTopDownSweeper(ctx, x, y, heading, side, team, strokePhase) {
   ctx.stroke();
   ctx.restore();
 
-  // Warm cream/ivory athletic sleeves reaching to broom shaft (zero clash with dark stones!)
-  ctx.strokeStyle = '#EFE6D2';
-  ctx.lineWidth = 8.2;
+  // Angled warm walnut/bamboo broom shaft extending cleanly from hands into the broom pad
+  const leadHandX = torsoX + 16;
+  const leadHandY = torsoY + 24;
+  const trailHandX = torsoX - 4;
+  const trailHandY = torsoY + 13;
+
+  ctx.strokeStyle = 'rgba(14, 30, 42, 0.24)';
+  ctx.lineWidth = 5.4;
   ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.moveTo(bodyX + 4, bodyY - side * 12);
+  ctx.moveTo(trailHandX + 2, trailHandY + 4);
+  ctx.lineTo(padX + 2, padY + 4);
+  ctx.stroke();
+
+  ctx.strokeStyle = '#8C5824';
+  ctx.lineWidth = 5.2;
+  ctx.beginPath();
+  ctx.moveTo(trailHandX - 5, trailHandY - 5);
+  ctx.lineTo(padX, padY);
+  ctx.stroke();
+  ctx.strokeStyle = '#F2CF7C';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.moveTo(trailHandX - 4, trailHandY - 4);
+  ctx.lineTo(padX, padY);
+  ctx.stroke();
+
+  // Articulated arms reaching forward onto the broom shaft (human silhouette, distinct from circular stones!)
+  ctx.strokeStyle = jacket;
+  ctx.lineWidth = 7.4;
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  // Front arm (shoulder -> elbow -> lead hand)
+  ctx.moveTo(torsoX + 12, torsoY + 4);
+  ctx.lineTo(torsoX + 18, torsoY + 14);
   ctx.lineTo(leadHandX, leadHandY);
-  ctx.moveTo(bodyX - 6, bodyY + side * 6);
+  // Back arm (shoulder -> elbow -> trail hand)
+  ctx.moveTo(torsoX - 11, torsoY + 5);
+  ctx.lineTo(torsoX - 12, torsoY + 14);
   ctx.lineTo(trailHandX, trailHandY);
   ctx.stroke();
 
-  // Gloved hands
-  ctx.fillStyle = '#2B2420';
+  // Subtle gold cuff rings & dark gloved hands gripping shaft
+  ctx.fillStyle = '#1C1B1A';
+  ctx.strokeStyle = '#F0C758';
+  ctx.lineWidth = 1.2;
   ctx.beginPath();
-  ctx.arc(leadHandX, leadHandY, 4.2, 0, Math.PI * 2);
-  ctx.arc(trailHandX, trailHandY, 4.0, 0, Math.PI * 2);
+  ctx.arc(leadHandX, leadHandY, 4.0, 0, Math.PI * 2);
+  ctx.arc(trailHandX, trailHandY, 3.8, 0, Math.PI * 2);
   ctx.fill();
+  ctx.stroke();
 
-  // Sweeper torso in crisp ivory club vest with subtle team-colored shoulder stripe
+  // Broad athletic jacket shoulders (distinct rectangular-trapezoid human torso, NOT a round egg!)
   ctx.save();
-  ctx.translate(bodyX, bodyY);
-  ctx.rotate(-side * 0.34);
+  ctx.translate(torsoX, torsoY);
+  ctx.rotate(0.28);
 
   ctx.beginPath();
-  ctx.ellipse(0, 0, 11, 18, 0, 0, Math.PI * 2);
-  ctx.fillStyle = '#F7F0E0';
+  ctx.roundRect(-16, -9, 32, 18, 8);
+  ctx.fillStyle = jacket;
   ctx.fill();
   ctx.lineWidth = 2;
-  ctx.strokeStyle = '#4A3E35';
+  ctx.strokeStyle = jacketDark;
   ctx.stroke();
 
-  // Team-color athletic collar & shoulder stripe
+  // Cream-gold athletic yoke / shoulder stripe linking to Kyoto club palette
+  ctx.fillStyle = jacketHi;
   ctx.beginPath();
-  ctx.ellipse(0, 0, 6.5, 14, 0, -Math.PI * 0.45, Math.PI * 0.45);
-  ctx.strokeStyle = accent;
-  ctx.lineWidth = 3.2;
-  ctx.stroke();
-
-  // Head
-  ctx.beginPath();
-  ctx.arc(4, 0, 8.2, 0, Math.PI * 2);
-  ctx.fillStyle = '#2A221E';
+  ctx.roundRect(-13, -7, 26, 6, 3);
   ctx.fill();
-  ctx.lineWidth = 1.6;
-  ctx.strokeStyle = '#E8D9BC';
+
+  ctx.strokeStyle = '#F5CF62';
+  ctx.lineWidth = 2.0;
+  ctx.beginPath();
+  ctx.moveTo(-13, 0);
+  ctx.lineTo(13, 0);
   ctx.stroke();
+
+  // Distinct dark head + light neck collar looking down at the broom pad
+  ctx.beginPath();
+  ctx.arc(2, 3, 7.6, 0, Math.PI * 2);
+  ctx.fillStyle = '#1F1A17';
+  ctx.fill();
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = '#F3E5C8';
+  ctx.stroke();
+
+  // Hair sheen
+  ctx.beginPath();
+  ctx.arc(0.5, 1.5, 2.8, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.24)';
+  ctx.fill();
 
   ctx.restore();
   ctx.restore();

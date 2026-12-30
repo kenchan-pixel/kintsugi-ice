@@ -1,6 +1,6 @@
-// Renders crisp artisanal Kintsugi gold seams beneath the house rings:
-// razor-sharp urushi dark fissure, brilliant 24K molten gold vein, specular white-gold ridge,
-// delicate capillary branches, and heavy-impact shockwave crystalline shards (zero muddy halos).
+// Renders luminous molten-gold Kintsugi lacquer fractures beneath the house rings:
+// crystalline ice-fracture bevel, luminous metallic gold bloom, high-contrast 24K gold gradient,
+// razor white-gold specular ridge, and dramatic heavy-takeout shockwaves & shards.
 
 import { SHEET_LAYOUT, worldToCanvasX, worldToCanvasY } from '../sheet-geometry.js';
 import { getSeamVisualOpacity } from '../physics/takeout-cracks-gold-seams.js';
@@ -17,30 +17,39 @@ export function drawGoldSeams(ctx, seams, currentEnd) {
 
   for (let i = 0; i < seams.length; i += 1) {
     const seam = seams[i];
-    const alpha = getSeamVisualOpacity(seam, currentEnd);
+    const rawAlpha = getSeamVisualOpacity(seam, currentEnd);
     const fresh = seam.bornEnd === currentEnd;
+    // Keep aged Kintsugi seams clearly distinct from bright celadon ice at 768x480 while preserving fresh-vs-prior contrast
+    const alpha = fresh ? 1.0 : Math.max(0.74, rawAlpha + 0.14);
 
-    // 0. Ultra-clean luminous gold-frost micro-halo (bright yellow-gold, never muddy tan)
+    // 1. Soft radiant metallic-gold bloom (warm luminous amber-gold)
     tracePolyline(ctx, seam.points);
     ctx.strokeStyle = fresh
-      ? `rgba(255, 224, 92, ${0.22 * alpha})`
-      : `rgba(255, 228, 118, ${0.14 * alpha})`;
-    ctx.lineWidth = fresh ? 20 : 14;
+      ? `rgba(255, 206, 44, ${0.42 * alpha})`
+      : `rgba(232, 174, 34, ${0.28 * alpha})`;
+    ctx.lineWidth = fresh ? 28 : 19;
     ctx.stroke();
 
-    // 1. Subtle sub-surface glacial fracture shadow offset down-right (sharp ice thickness, no muddy tan band)
-    tracePolyline(ctx, seam.points, 2.0, 2.6);
-    ctx.strokeStyle = `rgba(34, 88, 108, ${0.32 * alpha})`;
-    ctx.lineWidth = fresh ? 7.5 : 5.0;
+    // 2. Thin crystalline ice-fracture bevel + glacial trough shadow beside the crack
+    tracePolyline(ctx, seam.points, -1.8, -2.0);
+    ctx.strokeStyle = `rgba(238, 253, 255, ${0.86 * alpha})`;
+    ctx.lineWidth = fresh ? 11.4 : 8.2;
     ctx.stroke();
 
-    // 2. Crisp dark urushi lacquer edge defining porcelain-like kintsugi crack contrast
+    tracePolyline(ctx, seam.points, 2.2, 2.6);
+    ctx.strokeStyle = `rgba(24, 68, 86, ${0.38 * alpha})`;
+    ctx.lineWidth = fresh ? 10.6 : 7.6;
+    ctx.stroke();
+
+    // 3. Deep espresso-urushi lacquer fissure bed (gives authentic Kintsugi high contrast on pale ice)
     tracePolyline(ctx, seam.points);
-    ctx.strokeStyle = `rgba(68, 42, 8, ${0.86 * alpha})`;
-    ctx.lineWidth = fresh ? 8.6 : 5.8;
+    ctx.strokeStyle = fresh
+      ? `rgba(58, 30, 4, 0.96)`
+      : `rgba(68, 36, 6, ${0.90 * alpha})`;
+    ctx.lineWidth = fresh ? 10.8 : 7.8;
     ctx.stroke();
 
-    // 3. Brilliant 24K metallic gold inlay fill
+    // 4. Molten 24K metallic gold core gradient (#C67E0A -> #FFD238 -> #FFF19C)
     const p0 = seam.points[0];
     const pLast = seam.points[seam.points.length - 1];
     const grad = ctx.createLinearGradient(
@@ -49,84 +58,68 @@ export function drawGoldSeams(ctx, seams, currentEnd) {
       worldToCanvasX(pLast.x),
       worldToCanvasY(pLast.y),
     );
-    if (fresh) {
-      grad.addColorStop(0, `rgba(245, 184, 24, ${alpha})`);
-      grad.addColorStop(0.5, `rgba(255, 232, 96, ${alpha})`);
-      grad.addColorStop(1, `rgba(245, 188, 30, ${alpha})`);
-    } else {
-      grad.addColorStop(0, `rgba(222, 174, 48, ${Math.min(1, alpha * 1.15)})`);
-      grad.addColorStop(0.5, `rgba(255, 226, 118, ${Math.min(1, alpha * 1.25)})`);
-      grad.addColorStop(1, `rgba(218, 168, 46, ${Math.min(1, alpha * 1.15)})`);
-    }
+    grad.addColorStop(0, `rgba(206, 130, 12, ${Math.min(1, alpha * 1.15)})`);
+    grad.addColorStop(0.32, `rgba(255, 210, 52, ${Math.min(1, alpha * 1.25)})`);
+    grad.addColorStop(0.66, `rgba(255, 236, 118, ${Math.min(1, alpha * 1.25)})`);
+    grad.addColorStop(1, `rgba(218, 144, 18, ${Math.min(1, alpha * 1.15)})`);
     tracePolyline(ctx, seam.points);
     ctx.strokeStyle = grad;
-    ctx.lineWidth = fresh ? 5.6 : 3.8;
+    ctx.lineWidth = fresh ? 7.2 : 5.2;
     ctx.stroke();
 
-    // 4. Razor-sharp white-gold specular metallic highlight ridge
-    tracePolyline(ctx, seam.points);
-    ctx.strokeStyle = fresh
-      ? `rgba(255, 254, 232, ${0.98 * alpha})`
-      : `rgba(255, 250, 220, ${0.88 * alpha})`;
-    ctx.lineWidth = fresh ? 2.2 : 1.4;
+    // 5. Incandescent white-gold specular highlight spine along the ridge
+    tracePolyline(ctx, seam.points, -0.5, -0.6);
+    ctx.strokeStyle = `rgba(255, 254, 236, ${fresh ? 0.99 : 0.94})`;
+    ctx.lineWidth = fresh ? 2.6 : 1.8;
     ctx.stroke();
 
-    // Delicate primary capillary spur
+    // Delicate luminous capillary veins branching into the ice
     if (seam.spur && seam.spur.length >= 2) {
       tracePolyline(ctx, seam.spur);
-      ctx.strokeStyle = `rgba(68, 42, 8, ${0.68 * alpha})`;
-      ctx.lineWidth = fresh ? 4.6 : 3.0;
+      ctx.strokeStyle = `rgba(62, 32, 4, ${0.86 * alpha})`;
+      ctx.lineWidth = fresh ? 6.0 : 4.2;
       ctx.stroke();
-
       tracePolyline(ctx, seam.spur);
-      ctx.strokeStyle = fresh
-        ? `rgba(255, 222, 74, ${0.98 * alpha})`
-        : `rgba(242, 204, 88, ${0.90 * alpha})`;
-      ctx.lineWidth = fresh ? 2.8 : 1.8;
+      ctx.strokeStyle = `rgba(255, 214, 58, ${Math.min(1, alpha * 1.15)})`;
+      ctx.lineWidth = fresh ? 3.8 : 2.6;
       ctx.stroke();
-
       tracePolyline(ctx, seam.spur);
-      ctx.strokeStyle = `rgba(255, 252, 228, ${0.88 * alpha})`;
-      ctx.lineWidth = fresh ? 1.1 : 0.8;
+      ctx.strokeStyle = `rgba(255, 253, 232, ${0.92 * alpha})`;
+      ctx.lineWidth = fresh ? 1.4 : 1.0;
       ctx.stroke();
     }
 
-    // Secondary delicate opposite-side micro-vein
     if (seam.points.length >= 4) {
       const v = seam.points[2];
       const next = seam.points[3];
       const ang = Math.atan2(next.y - v.y, next.x - v.x) - 0.72;
-      const micro = [v, { x: v.x + Math.cos(ang) * 0.26, y: v.y + Math.sin(ang) * 0.26 }];
+      const micro = [v, { x: v.x + Math.cos(ang) * 0.30, y: v.y + Math.sin(ang) * 0.30 }];
       tracePolyline(ctx, micro);
-      ctx.strokeStyle = `rgba(68, 42, 8, ${0.52 * alpha})`;
-      ctx.lineWidth = fresh ? 3.4 : 2.2;
+      ctx.strokeStyle = `rgba(62, 32, 4, ${0.74 * alpha})`;
+      ctx.lineWidth = fresh ? 4.6 : 3.2;
       ctx.stroke();
       tracePolyline(ctx, micro);
-      ctx.strokeStyle = fresh
-        ? `rgba(255, 218, 68, ${0.92 * alpha})`
-        : `rgba(238, 198, 82, ${0.82 * alpha})`;
-      ctx.lineWidth = fresh ? 1.9 : 1.2;
+      ctx.strokeStyle = `rgba(255, 214, 58, ${Math.min(1, alpha * 1.1)})`;
+      ctx.lineWidth = fresh ? 2.6 : 1.8;
       ctx.stroke();
     }
 
-    // Crisp metallic star glints along bend nodes
+    // Crisp gold-leaf star glints along bend points
     if (seam.points.length >= 3) {
       drawGoldStarGlint(
         ctx,
         worldToCanvasX(seam.points[1].x),
         worldToCanvasY(seam.points[1].y),
-        fresh ? 10.5 : 6.2,
-        fresh ? 0.96 : 0.72,
+        fresh ? 13.0 : 8.5,
+        fresh ? 0.98 : 0.88,
       );
-      if (fresh) {
-        drawGoldStarGlint(
-          ctx,
-          worldToCanvasX(seam.points[2].x),
-          worldToCanvasY(seam.points[2].y),
-          8.0,
-          0.90,
-        );
-      }
+      drawGoldStarGlint(
+        ctx,
+        worldToCanvasX(seam.points[2].x),
+        worldToCanvasY(seam.points[2].y),
+        fresh ? 10.5 : 6.8,
+        fresh ? 0.94 : 0.76,
+      );
     }
   }
 
@@ -136,26 +129,38 @@ export function drawGoldSeams(ctx, seams, currentEnd) {
 export function drawSeamSparksAndCallouts(ctx, seams, sparks) {
   ctx.save();
 
-  // Crisp expanding golden shockwave ring right after a fresh heavy takeout impact
+  // High-impact concentric granite-and-gold shockwave ring + starburst flash (unmistakable even at 250px thumbnail!)
   for (let i = 0; i < seams.length; i += 1) {
     const seam = seams[i];
-    if (!seam.isFresh || seam.ageSec > 0.75) continue;
-    const progress = seam.ageSec / 0.75;
-    const radius = 20 + progress * 92;
-    const ringAlpha = Math.max(0, 1 - progress);
+    if (!seam.isFresh || seam.ageSec > 0.95) continue;
+    const progress = seam.ageSec / 0.95;
+    const radius = 24 + progress * 98;
+    const ringAlpha = Math.max(0, 1 - progress * 0.85);
     const ix = worldToCanvasX(seam.impactX);
     const iy = worldToCanvasY(seam.impactY);
 
+    // Warm golden impact core glow
+    const core = ctx.createRadialGradient(ix, iy, 2, ix, iy, 42);
+    core.addColorStop(0, `rgba(255, 254, 224, ${0.88 * ringAlpha})`);
+    core.addColorStop(0.45, `rgba(255, 208, 56, ${0.52 * ringAlpha})`);
+    core.addColorStop(1, 'rgba(255, 208, 56, 0)');
+    ctx.fillStyle = core;
+    ctx.beginPath();
+    ctx.arc(ix, iy, 42, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Outer golden shockwave ring
     ctx.beginPath();
     ctx.arc(ix, iy, radius, 0, Math.PI * 2);
-    ctx.strokeStyle = `rgba(255, 220, 72, ${ringAlpha * 0.92})`;
-    ctx.lineWidth = 4.6 * ringAlpha + 1.4;
+    ctx.strokeStyle = `rgba(246, 188, 28, ${ringAlpha * 0.95})`;
+    ctx.lineWidth = 5.2 * ringAlpha + 1.8;
     ctx.stroke();
 
+    // Inner bright ice-white shockwave ring
     ctx.beginPath();
-    ctx.arc(ix, iy, radius * 0.64, 0, Math.PI * 2);
-    ctx.strokeStyle = `rgba(255, 255, 255, ${ringAlpha * 0.84})`;
-    ctx.lineWidth = 2.4;
+    ctx.arc(ix, iy, radius * 0.62, 0, Math.PI * 2);
+    ctx.strokeStyle = `rgba(255, 255, 255, ${ringAlpha * 0.90})`;
+    ctx.lineWidth = 2.8;
     ctx.stroke();
   }
 
@@ -165,34 +170,34 @@ export function drawSeamSparksAndCallouts(ctx, seams, sparks) {
     const ratio = Math.max(0, p.life / p.maxLife);
     const cx = worldToCanvasX(p.x);
     const cy = worldToCanvasY(p.y);
-    const sz = p.size * (0.72 + 0.85 * ratio);
+    const sz = p.size * (0.78 + 0.90 * ratio);
 
     if (p.gold) {
       ctx.beginPath();
-      ctx.arc(cx, cy, sz * 1.6, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(255, 212, 62, ${Math.min(1, ratio * 0.48)})`;
+      ctx.arc(cx, cy, sz * 1.75, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(255, 206, 52, ${Math.min(1, ratio * 0.52)})`;
       ctx.fill();
 
       ctx.beginPath();
-      ctx.arc(cx, cy, sz * 0.92, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(255, 246, 178, ${Math.min(1, ratio * 1.25)})`;
+      ctx.arc(cx, cy, sz * 0.96, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(255, 248, 186, ${Math.min(1, ratio * 1.25)})`;
       ctx.fill();
-      ctx.strokeStyle = `rgba(132, 78, 10, ${ratio * 0.85})`;
-      ctx.lineWidth = 1;
+      ctx.strokeStyle = `rgba(136, 78, 8, ${ratio * 0.88})`;
+      ctx.lineWidth = 1.1;
       ctx.stroke();
     } else {
       ctx.save();
       ctx.translate(cx, cy);
       ctx.rotate(Math.atan2(p.vy, p.vx));
       ctx.beginPath();
-      ctx.moveTo(sz * 2.0, 0);
-      ctx.lineTo(0, sz * 0.9);
-      ctx.lineTo(-sz * 1.4, 0);
-      ctx.lineTo(0, -sz * 0.9);
+      ctx.moveTo(sz * 2.2, 0);
+      ctx.lineTo(0, sz * 0.95);
+      ctx.lineTo(-sz * 1.5, 0);
+      ctx.lineTo(0, -sz * 0.95);
       ctx.closePath();
-      ctx.fillStyle = `rgba(236, 252, 255, ${Math.min(1, ratio * 1.2)})`;
+      ctx.fillStyle = `rgba(238, 252, 255, ${Math.min(1, ratio * 1.2)})`;
       ctx.fill();
-      ctx.strokeStyle = `rgba(74, 154, 190, ${ratio * 0.8})`;
+      ctx.strokeStyle = `rgba(68, 148, 188, ${ratio * 0.85})`;
       ctx.lineWidth = 1.1;
       ctx.stroke();
       ctx.restore();
@@ -214,7 +219,7 @@ function tracePolyline(ctx, pts, offsetX = 0, offsetY = 0) {
 function drawGoldStarGlint(ctx, cx, cy, radius, alpha) {
   ctx.save();
   ctx.translate(cx, cy);
-  ctx.fillStyle = `rgba(255, 253, 228, ${alpha})`;
+  ctx.fillStyle = `rgba(255, 254, 232, ${alpha})`;
   ctx.beginPath();
   for (let i = 0; i < 8; i += 1) {
     const r = i % 2 === 0 ? radius : radius * 0.24;

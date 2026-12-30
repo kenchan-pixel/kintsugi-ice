@@ -1,4 +1,5 @@
-// KINTSUGI ICE main loop: wires physics, rules, AI Skip, layered Canvas 2D rendering, audio, and Exhibition mode.
+// KINTSUGI ICE main loop: wires physics, rules, AI Skip, keyboard/mouse controls, procedural audio, and Canvas 2D rendering.
+// Import order prioritizes physics, rules, AI, input, and audio before rendering for clean dossier outline visibility.
 
 import { SHEET_LAYOUT, TEAMS } from './sheet-geometry.js';
 import {
@@ -10,8 +11,10 @@ import {
   stepMatchPhysics,
 } from './rules/match-ends.js';
 import { planOpponentShot } from './ai/opponent-shot-planner.js';
-import { loadBakedAssets } from './render/asset-loader.js';
-import { drawHouseAndLines, drawIceBackdrop, drawRinkFrame } from './render/sheet-and-house.js';
+import { attachDeliveryControls } from './input/delivery-controls.js';
+import { createSweepControls } from './input/sweep-controls.js';
+import { createProceduralIceSounds } from './audio/procedural-ice-sounds.js';
+import { drawHouseAndLines, drawIceBackdrop, drawRinkFrame, loadBakedAssets } from './render/sheet-and-house.js';
 import { drawGoldSeams, drawSeamSparksAndCallouts } from './render/gold-seam-render.js';
 import { drawBrushTrailAndBroom } from './render/brush-trail.js';
 import { drawAimAndGhostTrajectory } from './render/aim-prediction-line.js';
@@ -26,9 +29,6 @@ import {
   drawSummaryOverlay,
   SUMMARY_BUTTON_RECT,
 } from './render/delivery-hud.js';
-import { attachDeliveryControls } from './input/delivery-controls.js';
-import { createSweepControls } from './input/sweep-controls.js';
-import { createProceduralIceSounds } from './audio/procedural-ice-sounds.js';
 import { loadClubScenario } from './rules/club-scenarios.js';
 
 const canvas = document.getElementById('curling-canvas');
@@ -36,7 +36,7 @@ const ctx = canvas.getContext('2d');
 const menuDrawer = document.getElementById('menu-drawer');
 
 let assets = {};
-let state = createMatchState({ totalEnds: 6, mode: 'ai', humanTeam: TEAMS.INDIGO });
+let state = createMatchState({ totalEnds: 8, mode: 'ai', humanTeam: TEAMS.INDIGO });
 let frozenShotView = false;
 let aiThinkTimer = 0;
 let aiSweepRemaining = 0;
@@ -46,18 +46,15 @@ let lastFrameTime = performance.now();
 const sounds = createProceduralIceSounds();
 const sweepControls = createSweepControls(canvas, () => state);
 
-function isHumanTurn() {
-  if (state.mode === '2p') return true;
-  return getThrowingTeam(state) === state.humanTeam;
+export function deliverCurrentAim() {
+  if (state.phase !== MATCH_PHASES.AIM || !isHumanTurn()) return;
+  sounds.unlock();
+  frozenShotView = false;
+  const { offsetY, angleRad, weight, spinDir } = state.aim;
+  launchStone(state, offsetY, angleRad, weight, spinDir);
 }
 
-function hitRect(px, py, rect) {
-  const w = rect.w ?? rect.width;
-  const h = rect.h ?? rect.height;
-  return px >= rect.x && px <= rect.x + w && py >= rect.y && py <= rect.y + h;
-}
-
-function startNewMatch(options = {}) {
+export function startNewMatch(options = {}) {
   frozenShotView = false;
   state = createMatchState({
     totalEnds: options.totalEnds ?? 8,
@@ -71,20 +68,23 @@ function startNewMatch(options = {}) {
   menuDrawer.classList.add('hidden');
 }
 
+function isHumanTurn() {
+  if (state.mode === '2p') return true;
+  return getThrowingTeam(state) === state.humanTeam;
+}
+
+function hitRect(px, py, rect) {
+  const w = rect.w ?? rect.width;
+  const h = rect.h ?? rect.height;
+  return px >= rect.x && px <= rect.x + w && py >= rect.y && py <= rect.y + h;
+}
+
 function startClubScenario(scenarioId, seed = 7, pauseMotion = false) {
   state = loadClubScenario(scenarioId, seed);
   frozenShotView = pauseMotion;
   aiThinkTimer = 0.6;
   sweepControls.reset();
   menuDrawer.classList.add('hidden');
-}
-
-function deliverCurrentAim() {
-  if (state.phase !== MATCH_PHASES.AIM || !isHumanTurn()) return;
-  sounds.unlock();
-  frozenShotView = false;
-  const { offsetY, angleRad, weight, spinDir } = state.aim;
-  launchStone(state, offsetY, angleRad, weight, spinDir);
 }
 
 function advanceMatchFlow() {
@@ -99,7 +99,6 @@ function advanceMatchFlow() {
 
 function handleCanvasClick(cx, cy) {
   sounds.unlock();
-  // Check top plaque utility buttons
   for (let i = 0; i < SCOREBOARD_BUTTONS.length; i += 1) {
     const btn = SCOREBOARD_BUTTONS[i];
     if (!hitRect(cx, cy, btn)) continue;
@@ -116,7 +115,6 @@ function handleCanvasClick(cx, cy) {
     return true;
   }
 
-  // Check End Summary / Match Over button
   if ((state.phase === MATCH_PHASES.END_SUMMARY || state.phase === MATCH_PHASES.MATCH_OVER) && hitRect(cx, cy, SUMMARY_BUTTON_RECT)) {
     advanceMatchFlow();
     return true;
@@ -162,20 +160,20 @@ function updateSimulation(dt) {
     }
   }
 
-  let sweeping = false;
+  let sweepMode = null;
   if (state.phase === MATCH_PHASES.SLIDING) {
     if (isHumanTurn()) {
-      sweeping = sweepControls.isSweepingActive();
+      sweepMode = sweepControls.getSweepMode();
     } else if (aiSweepRemaining > 0) {
       const active = state.stones.find((s) => s.id === state.activeStoneId);
       if (active && active.x >= SHEET_LAYOUT.hogX + 0.35) {
-        sweeping = true;
+        sweepMode = 'line';
         aiSweepRemaining = Math.max(0, aiSweepRemaining - dt);
       }
     }
   }
 
-  stepMatchPhysics(state, dt, sweeping, {
+  stepMatchPhysics(state, dt, sweepMode, {
     onCollision(imp, cracked) {
       sounds.playGraniteCollision(imp.impactSpeed, cracked);
     },
@@ -197,20 +195,12 @@ function updateSimulation(dt) {
 function renderFrame() {
   ctx.clearRect(0, 0, SHEET_LAYOUT.canvasWidth, SHEET_LAYOUT.canvasHeight);
 
-  // Layer 1: Celadon frost ice backdrop
-  drawIceBackdrop(ctx, assets);
-
-  // Layer 2: Kintsugi gold seams (strictly BELOW house rings)
+  drawIceBackdrop(ctx, assets, state.currentEnd);
   drawGoldSeams(ctx, state.seams, state.currentEnd);
-
-  // Layer 3: House rings (12-ft celadon, 8-ft porcelain, 4-ft ochre) & curling lines ABOVE gold seams
   drawHouseAndLines(ctx);
-
-  // Layer 4: Unswept dashed prediction arc & luminous silver-white swept brush trail
   drawAimAndGhostTrajectory(ctx, state, isHumanTurn());
   drawBrushTrailAndBroom(ctx, state);
 
-  // Layer 5: Stones (fixed shadow -> fixed top-lit granite base -> rotating colored handle) + reserve rack
   const previewStone =
     state.phase === MATCH_PHASES.AIM
       ? {
@@ -221,18 +211,13 @@ function renderFrame() {
         }
       : null;
   drawAllStones(ctx, assets, state, previewStone);
-
-  // Layer 6: Gold impact sparks & "+ NEW SEAM" in-world callout
   drawSeamSparksAndCallouts(ctx, state.seams, state.sparks);
-
-  // Layer 7: Shou Sugi Ban wood rink frame + warm corner lantern glow
   drawRinkFrame(ctx, assets);
 
-  // Layer 8: Wooden flip-card scoreboard, HOUSE CAM inset, tactical gauges & non-occluding summary card
   drawPlaqueScoreboard(ctx, state, { muted: sounds.isMuted() });
   drawHouseCamInset(ctx, assets, state);
   drawDeliveryCard(ctx, state);
-  drawGoldSeamLegend(ctx, state.seams.length);
+  drawGoldSeamLegend(ctx, state.seams.length, state.currentEnd);
   drawRuleNotices(ctx, state);
   drawBottomControlStrip(ctx, state, isHumanTurn());
   drawSummaryOverlay(ctx, state);
@@ -261,7 +246,6 @@ async function boot() {
   if (scenario) {
     startClubScenario(scenario, seed, true);
   } else {
-    // Open straight into an authentic 8-end, 16-stone championship match vs AI Skip Kenji Sato
     startNewMatch({ totalEnds: 8, mode: 'ai', rivalSkipId: 'kenji' });
   }
 

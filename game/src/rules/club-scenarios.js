@@ -105,19 +105,19 @@ function createPeelTakeoutChallenge(seed = 7) {
   );
 
   state.stones.push(
-    placeRestingStone(state, TEAMS.VERMILION, 5.30, -0.34, 0.3),  // primary peel target
-    placeRestingStone(state, TEAMS.VERMILION, 6.76, 0.42, -1.4),  // deep Vermilion counter
-    placeRestingStone(state, TEAMS.VERMILION, 3.55, 0.88, 1.9),   // low guard
-    placeRestingStone(state, TEAMS.VERMILION, 7.22, -1.10, 0.7),  // back wing
-    placeRestingStone(state, TEAMS.INDIGO, 6.62, -0.84, 0.8),     // Indigo 8-ft
-    placeRestingStone(state, TEAMS.INDIGO, 6.18, 0.96, -0.6),     // Indigo wing
-    placeRestingStone(state, TEAMS.INDIGO, 4.15, -1.18, -1.2),    // upper guard
+    placeRestingStone(state, TEAMS.VERMILION, 5.45, -0.26, 0.3),  // primary peel target
+    placeRestingStone(state, TEAMS.VERMILION, 6.82, 0.48, -1.4),  // deep Vermilion counter
+    placeRestingStone(state, TEAMS.VERMILION, 3.55, 0.94, 1.9),   // low guard
+    placeRestingStone(state, TEAMS.VERMILION, 7.26, -1.16, 0.7),  // back wing
+    placeRestingStone(state, TEAMS.INDIGO, 6.66, -0.92, 0.8),     // Indigo 8-ft
+    placeRestingStone(state, TEAMS.INDIGO, 6.18, 0.98, -0.6),     // Indigo wing
+    placeRestingStone(state, TEAMS.INDIGO, 4.10, -1.24, -1.2),    // upper guard
   );
 
   state.aim = {
-    offsetY: -0.18,
-    angleRad: -0.028,
-    weight: 0.95,
+    offsetY: -0.14,
+    angleRad: -0.024,
+    weight: 0.97,
     spinDir: 1,
   };
   launchStone(state, state.aim.offsetY, state.aim.angleRad, state.aim.weight, state.aim.spinDir);
@@ -130,8 +130,8 @@ function createPeelTakeoutChallenge(seed = 7) {
         if (crackedAtStep < 0) crackedAtStep = step;
       },
     });
-    // Advance 0.42s post-impact so the knocked Vermilion rock visibly streaks out with a bold red wake exposing the golden seam
-    if (crackedAtStep >= 0 && step - crackedAtStep >= 50) {
+    // Advance 0.56s post-impact so the blasted Vermilion rock streaks dramatically out of the house with a bright red wake
+    if (crackedAtStep >= 0 && step - crackedAtStep >= 68) {
       break;
     }
   }
@@ -204,8 +204,8 @@ function createEndEightTieSheet(seed = 7) {
 
   state.aim = {
     offsetY: -0.50,
-    angleRad: -0.068,
-    weight: 0.41,
+    angleRad: -0.042,
+    weight: 0.422,
     spinDir: 1,
   };
   return state;

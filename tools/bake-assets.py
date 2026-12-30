@@ -8,12 +8,10 @@ Generates all textures purely from math + Pillow (zero external downloads):
   - game/assets/stone-base.png       (128x128 glossy Ailsa Craig granite with specular rim & gold inlay collar)
   - game/assets/handle-vermilion.png (128x128 lacquer vermilion #D93829 cap + sculpted gooseneck handle)
   - game/assets/handle-indigo.png    (128x128 lacquer ink-indigo #1E4E8C cap + sculpted gooseneck handle)
-  - game/assets/layout.json          (exact pixel/world layout metrics)
 """
 
 from __future__ import annotations
 
-import json
 import math
 import os
 import random
@@ -430,35 +428,6 @@ def bake_handle(name: str, cap_rgb: tuple[int, int, int], rim_rgb: tuple[int, in
     return out
 
 
-def write_layout_json() -> Path:
-    layout = {
-        "canvas": {"width": CANVAS_W, "height": CANVAS_H},
-        "ice": {"x": ICE_X, "y": ICE_Y, "width": ICE_W, "height": ICE_H},
-        "world": {
-            "pxPerMeter": 120,
-            "deliveryX": 0.0,
-            "hogX": 0.6,
-            "teeX": 6.5,
-            "backX": 8.3,
-            "halfWidth": 2.4,
-            "originCanvasX": 96,
-            "originCanvasY": 420,
-            "houseRadiiM": {"r12": 1.8, "r8": 1.2, "r4": 0.6, "button": 0.17},
-            "stoneRadiusM": 0.175,
-        },
-        "hud": {
-            "plaqueHeight": 88,
-            "bottomBarY": 752,
-            "houseCam": {"x": 1060, "y": 546, "width": 182, "height": 178},
-            "deliveryCard": {"x": 42, "y": 608, "width": 268, "height": 114},
-            "seamLegend": {"x": 1020, "y": 118, "width": 222, "height": 58},
-        },
-    }
-    out = ASSETS_DIR / "layout.json"
-    out.write_text(json.dumps(layout, indent=2) + "\n", encoding="utf-8")
-    return out
-
-
 def main() -> None:
     ASSETS_DIR.mkdir(parents=True, exist_ok=True)
     outputs = [
@@ -468,7 +437,6 @@ def main() -> None:
         bake_stone_base(),
         bake_handle("vermilion", (222, 54, 38), (96, 16, 10), (255, 148, 128)),
         bake_handle("indigo", (28, 82, 152), (10, 30, 62), (124, 184, 252)),
-        write_layout_json(),
     ]
     total = 0
     for p in outputs:

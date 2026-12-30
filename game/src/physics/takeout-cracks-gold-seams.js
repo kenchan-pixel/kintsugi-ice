@@ -8,42 +8,8 @@ export const KINTSUGI_CRACK_RULES = Object.freeze({
   maxNewSeamsPerEnd: 3,
   maxTotalSeams: 8,
   minSeamSpacingMeters: 0.55,
-  oldEndOpacity: 0.62,
+  oldEndOpacity: 0.68,
 });
-
-function deterministicHash(seed) {
-  let x = (seed | 0) ^ 0x9e3779b9;
-  x = Math.imul(x ^ (x >>> 16), 0x85ebca6b);
-  x = Math.imul(x ^ (x >>> 13), 0xc2b2ae35);
-  return ((x ^ (x >>> 16)) >>> 0) / 4294967295;
-}
-
-function clampToPlayableIce(x, y) {
-  return {
-    x: Math.max(SHEET_LAYOUT.hogX + 0.15, Math.min(SHEET_LAYOUT.backX - 0.1, x)),
-    y: Math.max(-SHEET_LAYOUT.halfWidth + 0.18, Math.min(SHEET_LAYOUT.halfWidth - 0.18, y)),
-  };
-}
-
-export function buildFracturePolyline(originX, originY, dirX, dirY, lengthMeters, seed) {
-  const norm = Math.hypot(dirX, dirY) || 1;
-  const ux = dirX / norm;
-  const uy = dirY / norm;
-  const px = -uy;
-  const py = ux;
-
-  const segments = 4;
-  const startOffset = -lengthMeters * 0.32;
-  const pts = [];
-  for (let i = 0; i <= segments; i += 1) {
-    const frac = i / segments;
-    const along = startOffset + frac * lengthMeters;
-    const jitter = i === 0 || i === segments ? 0 : (deterministicHash(seed + i * 37) - 0.5) * 0.22;
-    const pt = clampToPlayableIce(originX + ux * along + px * jitter, originY + uy * along + py * jitter);
-    pts.push(pt);
-  }
-  return pts;
-}
 
 export function maybeCrackGoldSeam(seams, impact, currentEnd, endNewCount, seedCounter) {
   if (impact.impactSpeed < KINTSUGI_CRACK_RULES.heavyImpactThreshold) return null;
@@ -56,18 +22,16 @@ export function maybeCrackGoldSeam(seams, impact, currentEnd, endNewCount, seedC
     }
   }
 
-  // Orient seam primarily along impact direction blended forward toward the house for tactical fast lanes
   const rawDx = impact.nx * 0.72 + 0.45;
   const rawDy = impact.ny * 0.72 + (deterministicHash(seedCounter + 19) - 0.5) * 0.28;
-  const len = 1.25 + Math.min(0.65, (impact.impactSpeed - KINTSUGI_CRACK_RULES.heavyImpactThreshold) * 0.35);
+  const len = 1.38 + Math.min(0.70, (impact.impactSpeed - KINTSUGI_CRACK_RULES.heavyImpactThreshold) * 0.38);
   const points = buildFracturePolyline(impact.x, impact.y, rawDx, rawDy, len, seedCounter);
 
-  // Subtle golden branch spur near the impact point
   const branchRoot = points[1];
   const branchAngle = Math.atan2(rawDy, rawDx) + (deterministicHash(seedCounter + 91) > 0.5 ? 0.62 : -0.62);
   const branchTip = clampToPlayableIce(
-    branchRoot.x + Math.cos(branchAngle) * 0.36,
-    branchRoot.y + Math.sin(branchAngle) * 0.36,
+    branchRoot.x + Math.cos(branchAngle) * 0.40,
+    branchRoot.y + Math.sin(branchAngle) * 0.40,
   );
 
   const seam = {
@@ -91,6 +55,26 @@ export function maybeCrackGoldSeam(seams, impact, currentEnd, endNewCount, seedC
   return seam;
 }
 
+export function buildFracturePolyline(originX, originY, dirX, dirY, lengthMeters, seed) {
+  const norm = Math.hypot(dirX, dirY) || 1;
+  const ux = dirX / norm;
+  const uy = dirY / norm;
+  const px = -uy;
+  const py = ux;
+
+  const segments = 4;
+  const startOffset = -lengthMeters * 0.32;
+  const pts = [];
+  for (let i = 0; i <= segments; i += 1) {
+    const frac = i / segments;
+    const along = startOffset + frac * lengthMeters;
+    const jitter = i === 0 || i === segments ? 0 : (deterministicHash(seed + i * 37) - 0.5) * 0.22;
+    const pt = clampToPlayableIce(originX + ux * along + px * jitter, originY + uy * along + py * jitter);
+    pts.push(pt);
+  }
+  return pts;
+}
+
 export function ageSeamsForNextEnd(seams, nextEnd) {
   for (let i = 0; i < seams.length; i += 1) {
     const seam = seams[i];
@@ -104,5 +88,19 @@ export function ageSeamsForNextEnd(seams, nextEnd) {
 export function getSeamVisualOpacity(seam, currentEnd) {
   const endsOld = Math.max(0, currentEnd - seam.bornEnd);
   if (endsOld === 0) return 1.0;
-  return Math.max(0.32, KINTSUGI_CRACK_RULES.oldEndOpacity - (endsOld - 1) * 0.04);
+  return Math.max(0.45, KINTSUGI_CRACK_RULES.oldEndOpacity - (endsOld - 1) * 0.04);
+}
+
+function deterministicHash(seed) {
+  let x = (seed | 0) ^ 0x9e3779b9;
+  x = Math.imul(x ^ (x >>> 16), 0x85ebca6b);
+  x = Math.imul(x ^ (x >>> 13), 0xc2b2ae35);
+  return ((x ^ (x >>> 16)) >>> 0) / 4294967295;
+}
+
+function clampToPlayableIce(x, y) {
+  return {
+    x: Math.max(SHEET_LAYOUT.hogX + 0.15, Math.min(SHEET_LAYOUT.backX - 0.1, x)),
+    y: Math.max(-SHEET_LAYOUT.halfWidth + 0.18, Math.min(SHEET_LAYOUT.halfWidth - 0.18, y)),
+  };
 }

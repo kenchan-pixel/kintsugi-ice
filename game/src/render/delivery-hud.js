@@ -2,8 +2,13 @@
 // bottom control strip, and non-occluding End Summary / Match Over plaque.
 
 import { SHEET_LAYOUT, TEAM_META, TEAMS } from '../sheet-geometry.js';
-import { classifyShotCall, getThrowingTeam, MATCH_PHASES } from '../rules/match-ends.js';
+import { classifyShotCall, getThrowingTeam, MATCH_PHASES, weightToInitialSpeed } from '../rules/match-ends.js';
 import { weightToCurlingZone } from '../rules/shot-call-weights.js';
+import {
+  computeHogToHogSplitSec,
+  formatSplitClock,
+  samplePebbleWearFriction,
+} from '../physics/pebble-wear-and-split-clock.js';
 import { getRivalSkipById } from '../ai/rival-skips.js';
 
 export const SUMMARY_BUTTON_RECT = Object.freeze({
@@ -13,38 +18,11 @@ export const SUMMARY_BUTTON_RECT = Object.freeze({
   height: 48,
 });
 
-function fillLacquerCard(ctx, x, y, w, h, radius, borderColor) {
-  // Soft drop shadow
-  ctx.beginPath();
-  ctx.roundRect(x + 3, y + 5, w, h, radius);
-  ctx.fillStyle = 'rgba(10, 22, 30, 0.34)';
-  ctx.fill();
-
-  const grad = ctx.createLinearGradient(x, y, x, y + h);
-  grad.addColorStop(0, 'rgba(38, 29, 24, 0.96)');
-  grad.addColorStop(1, 'rgba(18, 14, 11, 0.96)');
-  ctx.beginPath();
-  ctx.roundRect(x, y, w, h, radius);
-  ctx.fillStyle = grad;
-  ctx.fill();
-  ctx.lineWidth = 2.0;
-  ctx.strokeStyle = borderColor;
-  ctx.stroke();
-
-  // Subtle top bevel shine
-  ctx.strokeStyle = 'rgba(255, 242, 206, 0.16)';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(x + radius, y + 1.5);
-  ctx.lineTo(x + w - radius, y + 1.5);
-  ctx.stroke();
-}
-
 export function drawDeliveryCard(ctx, state) {
-  const x = 42;
-  const y = 606;
-  const w = 272;
-  const h = 116;
+  const x = 40;
+  const y = 594;
+  const w = 294;
+  const h = 130;
 
   const isSliding = state.phase === MATCH_PHASES.SLIDING;
   const shotMeta = isSliding ? { call: state.lastShotCall } : classifyShotCall(state.aim.weight);
@@ -60,42 +38,58 @@ export function drawDeliveryCard(ctx, state) {
   ctx.fillStyle = '#FCF5E5';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText(shotMeta.call, x + 14, y + 24);
+  ctx.fillText(shotMeta.call, x + 14, y + 22);
 
   // Spin badge pill
   const spinText = spinDir > 0 ? 'IN-TURN ↻' : 'OUT-TURN ↺';
   ctx.beginPath();
-  ctx.roundRect(x + w - 96, y + 13, 84, 22, 6);
-  ctx.fillStyle = 'rgba(245, 206, 98, 0.14)';
+  ctx.roundRect(x + w - 98, y + 11, 86, 22, 6);
+  ctx.fillStyle = 'rgba(245, 206, 98, 0.16)';
   ctx.fill();
-  ctx.strokeStyle = 'rgba(245, 206, 98, 0.55)';
-  ctx.lineWidth = 1.1;
+  ctx.strokeStyle = 'rgba(245, 206, 98, 0.62)';
+  ctx.lineWidth = 1.2;
   ctx.stroke();
 
   ctx.font = '800 11.5px "Segoe UI", system-ui, sans-serif';
   ctx.fillStyle = '#F9D66B';
   ctx.textAlign = 'center';
-  ctx.fillText(spinText, x + w - 54, y + 24.5);
+  ctx.fillText(spinText, x + w - 55, y + 22.5);
 
-  // Weight gauge bar
+  // Weight + prominent Hog-to-Hog split stopwatch row
   const barX = x + 14;
-  const barY = y + 53;
+  const barY = y + 60;
   const barW = w - 28;
-  const barH = 16;
+  const barH = 14;
 
-  ctx.font = '800 10.5px "Segoe UI", system-ui, sans-serif';
-  ctx.fillStyle = '#D9CBAE';
-  ctx.textAlign = 'left';
-  ctx.fillText(isSliding ? 'WEIGHT · SWEEP POWER' : 'CURLING WEIGHT (1–10)', barX, barY - 10);
-
-  ctx.textAlign = 'right';
   const wtZone = weightToCurlingZone(state.aim.weight).toFixed(1);
-  ctx.fillStyle = '#FFF7E6';
-  ctx.fillText(`WT ${wtZone}`, barX + barW, barY - 10);
+  const splitStr = formatSplitClock(
+    isSliding ? state.lastSplitSec : computeHogToHogSplitSec(weightToInitialSpeed(state.aim.weight)),
+  );
+
+  ctx.font = '800 12px "Segoe UI", system-ui, sans-serif';
+  ctx.fillStyle = '#E6DAC2';
+  ctx.textAlign = 'left';
+  ctx.fillText(`WT ${wtZone} / 10`, barX, y + 46);
+
+  // Crisp gold-bordered Hog-to-Hog split badge (clearly legible at 768x480)
+  const splitPillW = 104;
+  const splitPillX = barX + barW - splitPillW;
+  ctx.beginPath();
+  ctx.roundRect(splitPillX, y + 36, splitPillW, 19, 5);
+  ctx.fillStyle = 'rgba(245, 206, 98, 0.18)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(245, 206, 98, 0.58)';
+  ctx.lineWidth = 1.1;
+  ctx.stroke();
+
+  ctx.font = '900 13px "Segoe UI", system-ui, sans-serif';
+  ctx.fillStyle = '#FFE48C';
+  ctx.textAlign = 'center';
+  ctx.fillText(`⏱ ${splitStr} SPLIT`, splitPillX + splitPillW * 0.5, y + 46);
 
   // Track background
   ctx.beginPath();
-  ctx.roundRect(barX, barY, barW, barH, 6);
+  ctx.roundRect(barX, barY, barW, barH, 5);
   ctx.fillStyle = '#2B221D';
   ctx.fill();
 
@@ -109,13 +103,12 @@ export function drawDeliveryCard(ctx, state) {
   grad.addColorStop(0.55, '#F0C248');
   grad.addColorStop(1, '#E54B38');
   ctx.beginPath();
-  ctx.roundRect(barX, barY, fillW, barH, 6);
+  ctx.roundRect(barX, barY, fillW, barH, 5);
   ctx.fillStyle = grad;
   ctx.fill();
 
-  // Subtle glossy highlight on gauge bar
   ctx.fillStyle = 'rgba(255, 255, 255, 0.24)';
-  ctx.fillRect(barX + 2, barY + 2, Math.max(4, fillW - 4), 4);
+  ctx.fillRect(barX + 2, barY + 2, Math.max(4, fillW - 4), 3.5);
 
   // Zone ticks
   ctx.strokeStyle = 'rgba(18, 13, 10, 0.78)';
@@ -127,60 +120,104 @@ export function drawDeliveryCard(ctx, state) {
   ctx.lineTo(dTick, barY + barH);
   ctx.stroke();
 
-  // Bottom row: Sweep energy meter (during slide) or zone labels (during aim)
+  // Bottom section: Dual-mode Sweep Selector (LINE vs CURL) + stamina bar during slide, or weight zones during aim
   if (isSliding) {
-    const sy = y + 84;
+    const sy = y + 81;
     ctx.beginPath();
-    ctx.roundRect(barX, sy, barW, 11, 5);
+    ctx.roundRect(barX, sy, barW, 7, 3.5);
     ctx.fillStyle = '#25201D';
     ctx.fill();
     ctx.beginPath();
-    ctx.roundRect(barX, sy, Math.max(4, barW * state.sweepEnergy), 11, 5);
-    ctx.fillStyle = state.isSweeping ? '#9CE4FF' : '#58A4C6';
+    ctx.roundRect(barX, sy, Math.max(4, barW * state.sweepEnergy), 7, 3.5);
+    ctx.fillStyle = state.sweepMode === 'curl' ? '#F8C956' : '#9CE4FF';
     ctx.fill();
 
-    ctx.font = '800 10px "Segoe UI", system-ui, sans-serif';
-    ctx.fillStyle = state.isSweeping ? '#EBFBFF' : '#BFD4DC';
+    // Two explicit side-by-side directional sweep mode pills (LINE vs CURL)
+    const pillY = y + 94;
+    const pillH = 26;
+    const gap = 8;
+    const halfW = (barW - gap) * 0.5;
+    const lineActive = state.isSweeping && state.sweepMode !== 'curl';
+    const curlActive = state.isSweeping && state.sweepMode === 'curl';
+
+    // Left pill: LINE sweep (straightens & carries)
+    ctx.beginPath();
+    ctx.roundRect(barX, pillY, halfW, pillH, 6);
+    ctx.fillStyle = lineActive ? '#9AE6FF' : 'rgba(154, 230, 255, 0.12)';
+    ctx.fill();
+    ctx.strokeStyle = lineActive ? '#FFFFFF' : 'rgba(154, 230, 255, 0.52)';
+    ctx.lineWidth = lineActive ? 1.8 : 1.1;
+    ctx.stroke();
+
+    ctx.font = '900 11.5px "Segoe UI", system-ui, sans-serif';
+    ctx.fillStyle = lineActive ? '#12222C' : '#BCEEFF';
     ctx.textAlign = 'center';
-    ctx.fillText(
-      state.isSweeping ? 'SWEEPING · STRAIGHTENS & CARRIES' : 'HOLD SPACE OR CLICK TO SWEEP',
-      barX + barW * 0.5,
-      sy + 21,
-    );
+    ctx.fillText('SPACE · LINE ↑', barX + halfW * 0.5, pillY + pillH * 0.5 + 0.5);
+
+    // Right pill: CURL sweep (carves extra break)
+    const rx = barX + halfW + gap;
+    ctx.beginPath();
+    ctx.roundRect(rx, pillY, halfW, pillH, 6);
+    ctx.fillStyle = curlActive ? '#F7C94E' : 'rgba(247, 201, 78, 0.12)';
+    ctx.fill();
+    ctx.strokeStyle = curlActive ? '#FFF7D6' : 'rgba(247, 201, 78, 0.54)';
+    ctx.lineWidth = curlActive ? 1.8 : 1.1;
+    ctx.stroke();
+
+    ctx.font = '900 11.5px "Segoe UI", system-ui, sans-serif';
+    ctx.fillStyle = curlActive ? '#24180A' : '#FAD97B';
+    ctx.textAlign = 'center';
+    ctx.fillText('SHIFT · CURL ↷', rx + halfW * 0.5, pillY + pillH * 0.5 + 0.5);
   } else {
-    ctx.font = '800 10px "Segoe UI", system-ui, sans-serif';
-    ctx.fillStyle = '#C2B49C';
+    ctx.font = '800 10.5px "Segoe UI", system-ui, sans-serif';
+    ctx.fillStyle = '#C9BBA3';
     ctx.textAlign = 'left';
-    ctx.fillText('2 GUARD', barX + 2, barY + 28);
+    ctx.fillText('2 GUARD', barX + 2, barY + 26);
     ctx.textAlign = 'center';
-    ctx.fillText('6 DRAW', barX + barW * 0.50, barY + 28);
+    ctx.fillText('6 DRAW', barX + barW * 0.50, barY + 26);
     ctx.textAlign = 'right';
-    ctx.fillText('10 PEEL', barX + barW - 2, barY + 28);
+    ctx.fillText('10 PEEL', barX + barW - 2, barY + 26);
+
+    // Preview dual-mode sweep reminder even before release
+    ctx.font = '800 10px "Segoe UI", system-ui, sans-serif';
+    ctx.fillStyle = '#BFE7F5';
+    ctx.textAlign = 'center';
+    ctx.fillText('SWEEP: [SPACE] LINE · [SHIFT] CURL', barX + barW * 0.5, y + h - 18);
 
     ctx.fillStyle = accent;
     ctx.beginPath();
-    ctx.roundRect(barX, y + h - 8, barW, 3.5, 2);
+    ctx.roundRect(barX, y + h - 7, barW, 3.5, 2);
     ctx.fill();
   }
 
   ctx.restore();
 }
 
-export function drawGoldSeamLegend(ctx, seamCount) {
+export function drawGoldSeamLegend(ctx, seamCount, currentEnd = 1) {
   // Subtle, breathable ice-embedded watermark tucked cleanly right of the BACK line (zero text overlap)
-  if (seamCount <= 0) return;
-  const x = 1234;
-  const y = 144;
+  const x = 1236;
+  const y = 142;
 
   ctx.save();
-  ctx.font = '800 11px "Segoe UI", system-ui, sans-serif';
-  ctx.fillStyle = 'rgba(138, 92, 14, 0.90)';
   ctx.textAlign = 'right';
   ctx.textBaseline = 'middle';
-  ctx.fillText(`✦ ${seamCount} KINTSUGI SEAM${seamCount > 1 ? 'S' : ''}`, x, y);
-  ctx.font = '700 9.5px "Segoe UI", system-ui, sans-serif';
-  ctx.fillStyle = 'rgba(116, 82, 22, 0.78)';
-  ctx.fillText('FAST LANE ICE', x, y + 15);
+
+  if (seamCount > 0) {
+    ctx.font = '900 11.5px "Segoe UI", system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(130, 76, 6, 0.94)';
+    ctx.fillText(`✦ ${seamCount} KINTSUGI SEAM${seamCount > 1 ? 'S' : ''}`, x, y);
+    ctx.font = '800 9.5px "Segoe UI", system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(116, 72, 12, 0.84)';
+    ctx.fillText('FAST LANE ICE', x, y + 14);
+  }
+
+  // Real pebble wear ice-speed indicator from pebble-wear-and-split-clock.js
+  const wearMult = samplePebbleWearFriction(currentEnd);
+  const wearPct = Math.round((wearMult - 1) * 100);
+  const wearLabel = wearPct <= 0 ? 'KEEN PEBBLE' : `PEBBLE +${wearPct}%`;
+  ctx.font = '800 9.5px "Segoe UI", system-ui, sans-serif';
+  ctx.fillStyle = 'rgba(42, 84, 96, 0.82)';
+  ctx.fillText(wearLabel, x, seamCount > 0 ? y + 30 : y);
   ctx.restore();
 }
 
@@ -227,12 +264,12 @@ export function drawBottomControlStrip(ctx, state, isHumanTurn) {
   } else if (state.phase === MATCH_PHASES.END_SUMMARY) {
     status = 'END COMPLETE · PRESS ENTER OR CLICK NEXT END TO CONTINUE';
   } else if (state.phase === MATCH_PHASES.SLIDING) {
-    status = 'SLIDING · HOLD [SPACE] OR [LEFT MOUSE] TO SWEEP & STRAIGHTEN LINE';
+    status = 'SLIDING · [SPACE / CLICK] SWEEP LINE (STRAIGHTEN) · [SHIFT] SWEEP CURL (CARVE BREAK)';
   } else if (!isHumanTurn) {
     const skip = getRivalSkipById(state.rivalSkipId);
     status = `AI SKIP (${skip.name} · ${skip.style}) PLANNING SHOT…`;
   } else {
-    status = 'AIM: MOUSE / [↑↓] · WEIGHT: WHEEL / [W/S] · SPIN: [Q/E] · SHOT CALL: [1–5] · SWEEP: HOLD [SPACE / CLICK]';
+    status = 'AIM: MOUSE / [↑↓] · WEIGHT: WHEEL / [W/S] · SPIN: [Q/E] · CALL: [1–5] · SWEEP: [SPACE] LINE / [SHIFT] CURL';
   }
 
   ctx.fillStyle = '#ECDFC3';
@@ -323,4 +360,29 @@ export function drawSummaryOverlay(ctx, state) {
   ctx.fillStyle = '#1B1410';
   ctx.fillText(isFinal ? 'PLAY AGAIN' : 'NEXT END', b.x + b.width * 0.5, b.y + b.height * 0.5 + 1);
   ctx.restore();
+}
+
+function fillLacquerCard(ctx, x, y, w, h, radius, borderColor) {
+  ctx.beginPath();
+  ctx.roundRect(x + 3, y + 5, w, h, radius);
+  ctx.fillStyle = 'rgba(10, 22, 30, 0.34)';
+  ctx.fill();
+
+  const grad = ctx.createLinearGradient(x, y, x, y + h);
+  grad.addColorStop(0, 'rgba(38, 29, 24, 0.96)');
+  grad.addColorStop(1, 'rgba(18, 14, 11, 0.96)');
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, radius);
+  ctx.fillStyle = grad;
+  ctx.fill();
+  ctx.lineWidth = 2.0;
+  ctx.strokeStyle = borderColor;
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(255, 242, 206, 0.16)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y + 1.5);
+  ctx.lineTo(x + w - radius, y + 1.5);
+  ctx.stroke();
 }

@@ -1,10 +1,12 @@
-// Active sweeping input controller: hold Space or Left Mouse Button during stone slide to sweep.
+// Directional sweeping controls: hold Space or Left Mouse for LINE sweep (straighten + carry),
+// or hold Shift for CURL sweep (carve extra late break).
 
 import { MATCH_PHASES } from '../rules/match-ends.js';
 
 export function createSweepControls(canvas, getState) {
   let pointerHeld = false;
-  let keyHeld = false;
+  let lineKeyHeld = false;
+  let curlKeyHeld = false;
   let releaseGuard = false;
 
   canvas.addEventListener('mousedown', (ev) => {
@@ -22,28 +24,31 @@ export function createSweepControls(canvas, getState) {
   });
 
   window.addEventListener('keydown', (ev) => {
+    if (getState().phase !== MATCH_PHASES.SLIDING) return;
     if (ev.code === 'Space') {
-      if (getState().phase === MATCH_PHASES.SLIDING) {
-        ev.preventDefault();
-        keyHeld = true;
-      }
+      ev.preventDefault();
+      lineKeyHeld = true;
+    } else if (ev.code === 'ShiftLeft' || ev.code === 'ShiftRight') {
+      curlKeyHeld = true;
     }
   });
 
   window.addEventListener('keyup', (ev) => {
-    if (ev.code === 'Space') {
-      keyHeld = false;
-    }
+    if (ev.code === 'Space') lineKeyHeld = false;
+    if (ev.code === 'ShiftLeft' || ev.code === 'ShiftRight') curlKeyHeld = false;
   });
 
   return {
-    isSweepingActive() {
-      if (getState().phase !== MATCH_PHASES.SLIDING) return false;
-      return keyHeld || (pointerHeld && !releaseGuard);
+    getSweepMode() {
+      if (getState().phase !== MATCH_PHASES.SLIDING) return null;
+      if (curlKeyHeld) return 'curl';
+      if (lineKeyHeld || (pointerHeld && !releaseGuard)) return 'line';
+      return null;
     },
     reset() {
       pointerHeld = false;
-      keyHeld = false;
+      lineKeyHeld = false;
+      curlKeyHeld = false;
       releaseGuard = false;
     },
   };

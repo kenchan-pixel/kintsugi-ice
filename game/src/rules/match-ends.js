@@ -1,16 +1,18 @@
-// Full curling match state machine: multi-end progression (4/6/8 ends), stone delivery stepping,
-// hog-line & out-of-bounds enforcement, FGZ protection, Kintsugi seam fractures, and extra-end tiebreaks.
+// Full curling match state machine: 8-end 16-stone progression, directional sweeping, pebble wear,
+// hog-line & FGZ enforcement, Kintsugi seam fractures, gold-charge resonance, and extra-end tiebreaks.
 
-import { isStoneOutOfBounds, SHEET_LAYOUT, TEAMS } from '../sheet-geometry.js';
+import { SHEET_LAYOUT, TEAMS } from '../sheet-geometry.js';
 import { applySlideFriction } from '../physics/stone-slide-friction.js';
 import { applyCurlFromRotation, CURL_PHYSICS_PARAMS } from '../physics/curl-from-rotation.js';
 import { getSweepPhysicsMultipliers, recordBrushTrailPoint, SWEEP_MODIFIERS } from '../physics/sweep-cuts-friction-and-curl.js';
 import { applySeamLaneGuidance, sampleSeamFastLane } from '../physics/seam-fast-lanes.js';
 import { resolveStoneCollisions } from '../physics/stone-collisions.js';
 import { ageSeamsForNextEnd, maybeCrackGoldSeam } from '../physics/takeout-cracks-gold-seams.js';
+import { computeHogToHogSplitSec, samplePebbleWearFriction } from '../physics/pebble-wear-and-split-clock.js';
 import { evaluateHouseStanding } from './end-scoring-closest-stones.js';
 import { deliveryOrderForEnd, determineNextHammer } from './hammer-to-scoreless-team.js';
 import { captureFreeGuardSnapshot, enforceFreeGuardZone } from './free-guard-zone.js';
+import { enforceHogLineRule, isStonePastBounds } from './hog-line-and-bounds.js';
 import { classifyCurlingShotCall } from './shot-call-weights.js';
 
 export const MATCH_PHASES = Object.freeze({
@@ -26,9 +28,10 @@ export function createMatchState(options = {}) {
   const totalEnds = options.totalEnds ?? 8;
   const stonesPerTeam = options.stonesPerTeam ?? STONES_PER_TEAM;
   const initialHammer = options.initialHammer ?? TEAMS.INDIGO;
-  const mode = options.mode ?? 'ai'; // 'ai' | '2p'
+  const mode = options.mode ?? 'ai';
+  const defaultWeight = 0.45;
 
-  const state = {
+  return {
     mode,
     rivalSkipId: options.rivalSkipId ?? 'kenji',
     humanTeam: options.humanTeam ?? TEAMS.INDIGO,
@@ -58,25 +61,25 @@ export function createMatchState(options = {}) {
     lastEndResult: null,
     sweepEnergy: 1.0,
     isSweeping: false,
+    sweepMode: null,
     sweepTimeSec: 0,
     aim: {
       offsetY: 0,
       angleRad: -0.055,
-      weight: 0.45, // 0..1 normalized weight slider
-      spinDir: 1, // +1 In-Turn, -1 Out-Turn
+      weight: defaultWeight,
+      spinDir: 1,
     },
     lastShotCall: 'DRAW',
     lastWeightLabel: '5.1',
+    lastSplitSec: computeHogToHogSplitSec(weightToInitialSpeed(defaultWeight)),
     winner: null,
     nextStoneUid: 1,
     matchTimeSec: 0,
   };
-  return state;
 }
 
 export function weightToInitialSpeed(weight) {
   const w = Math.max(0.05, Math.min(1.0, weight));
-  // 0.24 -> ~1.67 m/s (front guard), 0.45 -> ~2.09 m/s (tee draw), 0.94 -> ~3.54 m/s (heavy peel)
   return 1.32 + w * 1.12 + w * w * 1.32;
 }
 
@@ -102,11 +105,12 @@ export function getRemainingStones(state) {
 
 export function createDeliveredStone(state, team, offsetY, angleRad, weight, spinDir) {
   const speed = weightToInitialSpeed(weight);
-  const stone = {
+  const clampedY = Math.max(-1.25, Math.min(1.25, offsetY));
+  return {
     id: state.nextStoneUid++,
     team,
     x: SHEET_LAYOUT.deliveryX,
-    y: Math.max(-1.25, Math.min(1.25, offsetY)),
+    y: clampedY,
     vx: Math.cos(angleRad) * speed,
     vy: Math.sin(angleRad) * speed,
     spinDir,
@@ -115,13 +119,13 @@ export function createDeliveredStone(state, team, offsetY, angleRad, weight, spi
     active: true,
     onSeam: false,
     goldCharge: 0,
-    trail: [{ x: SHEET_LAYOUT.deliveryX, y: Math.max(-1.25, Math.min(1.25, offsetY)) }],
+    trail: [{ x: SHEET_LAYOUT.deliveryX, y: clampedY }],
   };
-  return stone;
 }
 
-export function simulateUnsweptTrajectory(seams, offsetY, angleRad, weight, spinDir, maxSteps = 1050) {
+export function simulateUnsweptTrajectory(seams, offsetY, angleRad, weight, spinDir, maxSteps = 1050, currentEnd = 1) {
   const speed = weightToInitialSpeed(weight);
+  const pebbleMult = samplePebbleWearFriction(currentEnd);
   const ghost = {
     x: SHEET_LAYOUT.deliveryX,
     y: Math.max(-1.25, Math.min(1.25, offsetY)),
@@ -137,13 +141,13 @@ export function simulateUnsweptTrajectory(seams, offsetY, angleRad, weight, spin
     const seamSample = sampleSeamFastLane(ghost.x, ghost.y, seams);
     applySeamLaneGuidance(ghost, seamSample, dt);
     applyCurlFromRotation(ghost, dt, seamSample.curlMult);
-    const moving = applySlideFriction(ghost, dt, seamSample.frictionMult);
+    const moving = applySlideFriction(ghost, dt, seamSample.frictionMult * pebbleMult);
     ghost.x += ghost.vx * dt;
     ghost.y += ghost.vy * dt;
     if (step % 6 === 0 || !moving) {
       path.push({ x: ghost.x, y: ghost.y, onSeam: seamSample.onSeam });
     }
-    if (!moving || isStoneOutOfBounds(ghost)) break;
+    if (!moving || isStonePastBounds(ghost)) break;
   }
   return path;
 }
@@ -154,11 +158,13 @@ export function launchStone(state, offsetY, angleRad, weight, spinDir) {
   const shotMeta = classifyShotCall(weight);
   state.lastShotCall = shotMeta.call;
   state.lastWeightLabel = shotMeta.label;
+  state.lastSplitSec = computeHogToHogSplitSec(weightToInitialSpeed(weight));
   state.fgzSnapshot = captureFreeGuardSnapshot(state.stones, team, state.deliveryIndex);
-  state.unsweptGhostPath = simulateUnsweptTrajectory(state.seams, offsetY, angleRad, weight, spinDir);
+  state.unsweptGhostPath = simulateUnsweptTrajectory(state.seams, offsetY, angleRad, weight, spinDir, 1050, state.currentEnd);
   state.brushTrail = [];
   state.sweepEnergy = 1.0;
   state.isSweeping = false;
+  state.sweepMode = null;
 
   const stone = createDeliveredStone(state, team, offsetY, angleRad, weight, spinDir);
   state.stones.push(stone);
@@ -168,30 +174,11 @@ export function launchStone(state, offsetY, angleRad, weight, spinDir) {
   return stone;
 }
 
-function spawnImpactSparks(state, x, y, intensity, isGold) {
-  const count = isGold ? 28 : 12;
-  for (let i = 0; i < count; i += 1) {
-    const a = (i / count) * Math.PI * 2 + (state.seamSeedCounter % 7) * 0.21;
-    const spd = (0.6 + ((i * 37) % 10) * 0.19) * Math.min(2.2, intensity * 0.55);
-    state.sparks.push({
-      x,
-      y,
-      vx: Math.cos(a) * spd,
-      vy: Math.sin(a) * spd,
-      life: isGold ? 0.58 + (i % 4) * 0.08 : 0.34,
-      maxLife: isGold ? 0.78 : 0.34,
-      gold: isGold && i % 3 !== 0,
-      size: isGold ? 2.4 + (i % 3) * 1.1 : 1.8,
-    });
-  }
-}
-
 export function stepMatchPhysics(state, dt, sweepingInput, callbacks = {}) {
   state.matchTimeSec += dt;
   if (state.fgzNoticeTimer > 0) state.fgzNoticeTimer = Math.max(0, state.fgzNoticeTimer - dt);
   if (state.hogNoticeTimer > 0) state.hogNoticeTimer = Math.max(0, state.hogNoticeTimer - dt);
 
-  // Update visual sparks and seam labels
   for (let i = state.sparks.length - 1; i >= 0; i -= 1) {
     const p = state.sparks[i];
     p.x += p.vx * dt;
@@ -210,11 +197,13 @@ export function stepMatchPhysics(state, dt, sweepingInput, callbacks = {}) {
 
   if (state.phase !== MATCH_PHASES.SLIDING) return;
 
+  const requestedMode = sweepingInput === true ? 'line' : sweepingInput || null;
   const activeStone = state.stones.find((s) => s.id === state.activeStoneId) ?? null;
   const activeSpeed = activeStone && activeStone.active ? Math.hypot(activeStone.vx, activeStone.vy) : 0;
-  const canSweep = Boolean(sweepingInput && activeStone && activeStone.active && activeSpeed > SWEEP_MODIFIERS.minSweepSpeed && activeStone.x >= SHEET_LAYOUT.hogX);
+  const canSweep = Boolean(requestedMode && activeStone && activeStone.active && activeSpeed > SWEEP_MODIFIERS.minSweepSpeed && activeStone.x >= SHEET_LAYOUT.hogX);
 
   state.isSweeping = canSweep && state.sweepEnergy > 0.02;
+  state.sweepMode = state.isSweeping ? requestedMode : null;
   if (state.isSweeping) {
     state.sweepEnergy = Math.max(0, state.sweepEnergy - SWEEP_MODIFIERS.staminaDrainPerSec * dt);
     state.sweepTimeSec += dt;
@@ -222,7 +211,8 @@ export function stepMatchPhysics(state, dt, sweepingInput, callbacks = {}) {
     state.sweepEnergy = Math.min(1, state.sweepEnergy + SWEEP_MODIFIERS.staminaRecoverPerSec * dt);
   }
 
-  const sweepMods = getSweepPhysicsMultipliers(state.isSweeping, state.sweepEnergy);
+  const sweepMods = getSweepPhysicsMultipliers(state.sweepMode, state.sweepEnergy);
+  const pebbleMult = samplePebbleWearFriction(state.currentEnd);
 
   let anyMoving = false;
   for (let i = 0; i < state.stones.length; i += 1) {
@@ -233,13 +223,12 @@ export function stepMatchPhysics(state, dt, sweepingInput, callbacks = {}) {
     stone.onSeam = seamSample.onSeam;
     applySeamLaneGuidance(stone, seamSample, dt);
 
-    // Kintsugi Resonance: gliding over a gold seam builds golden momentum charge & trails subtle gold flecks
     if (seamSample.onSeam && Math.hypot(stone.vx, stone.vy) > 0.25) {
       stone.goldCharge = Math.min(1, (stone.goldCharge ?? 0) + dt * 1.15);
       if (Math.floor(state.matchTimeSec * 120) % 5 === 0) {
         state.sparks.push({
-          x: stone.x - (stone.vx * 0.04),
-          y: stone.y - (stone.vy * 0.04),
+          x: stone.x - stone.vx * 0.04,
+          y: stone.y - stone.vy * 0.04,
           vx: -stone.vx * 0.14 + (((state.sparks.length % 5) - 2) * 0.12),
           vy: -stone.vy * 0.14 + (((state.sparks.length % 3) - 1) * 0.14),
           life: 0.34,
@@ -253,7 +242,7 @@ export function stepMatchPhysics(state, dt, sweepingInput, callbacks = {}) {
     }
 
     const isAct = stone.id === state.activeStoneId;
-    const fMult = seamSample.frictionMult * (isAct ? sweepMods.frictionMult : 1.0);
+    const fMult = seamSample.frictionMult * pebbleMult * (isAct ? sweepMods.frictionMult : 1.0);
     const cMult = seamSample.curlMult * (isAct ? sweepMods.curlMult : 1.0);
 
     applyCurlFromRotation(stone, dt, cMult);
@@ -269,11 +258,11 @@ export function stepMatchPhysics(state, dt, sweepingInput, callbacks = {}) {
         if (stone.trail.length > 90) stone.trail.shift();
       }
       if (isAct && state.isSweeping) {
-        recordBrushTrailPoint(state.brushTrail, stone, sweepMods.intensity, state.matchTimeSec);
+        recordBrushTrailPoint(state.brushTrail, stone, sweepMods.intensity, state.matchTimeSec, state.sweepMode);
       }
     }
 
-    if (isStoneOutOfBounds(stone)) {
+    if (isStonePastBounds(stone)) {
       stone.active = false;
       stone.vx = 0;
       stone.vy = 0;
@@ -283,7 +272,6 @@ export function stepMatchPhysics(state, dt, sweepingInput, callbacks = {}) {
   const impacts = resolveStoneCollisions(state.stones);
   for (let i = 0; i < impacts.length; i += 1) {
     const imp = impacts[i];
-    // Kintsugi Resonance release: a gold-charged stone transfers +18% extra knockout impulse on impact!
     const boostCharge = Math.max(imp.stoneA.goldCharge ?? 0, imp.stoneB.goldCharge ?? 0);
     if (boostCharge > 0.25) {
       const bonus = 0.18 * boostCharge * imp.impactSpeed;
@@ -310,34 +298,6 @@ export function stepMatchPhysics(state, dt, sweepingInput, callbacks = {}) {
   }
 }
 
-function finishStoneDelivery(state, callbacks) {
-  const delivered = state.stones.find((s) => s.id === state.activeStoneId) ?? null;
-
-  // Enforce far hog line: stones that stop short of the far hog line are removed from play
-  if (delivered && delivered.active && delivered.x - SHEET_LAYOUT.stoneRadius < SHEET_LAYOUT.hogX) {
-    delivered.active = false;
-    state.hogNoticeTimer = 2.4;
-  }
-
-  // Enforce 5-rock Free Guard Zone rule
-  const fgzViolated = enforceFreeGuardZone(state.stones, state.fgzSnapshot, delivered);
-  if (fgzViolated) {
-    state.fgzNoticeTimer = 3.0;
-  }
-
-  state.fgzSnapshot = null;
-  state.activeStoneId = null;
-  state.isSweeping = false;
-
-  const totalEndDeliveries = state.stonesPerTeam * 2;
-  if (state.deliveryIndex >= totalEndDeliveries) {
-    scoreCurrentEnd(state, callbacks);
-  } else {
-    state.phase = MATCH_PHASES.AIM;
-    if (callbacks.onNextTurn) callbacks.onNextTurn(state);
-  }
-}
-
 export function scoreCurrentEnd(state, callbacks = {}) {
   const standing = evaluateHouseStanding(state.stones);
   if (standing.scoringTeam && standing.points > 0) {
@@ -355,8 +315,7 @@ export function scoreCurrentEnd(state, callbacks = {}) {
     points: standing.points,
   });
 
-  const nextHammer = determineNextHammer(state.hammer, standing.scoringTeam, standing.points);
-  state.hammer = nextHammer;
+  state.hammer = determineNextHammer(state.hammer, standing.scoringTeam, standing.points);
 
   const verm = state.scores[TEAMS.VERMILION];
   const ind = state.scores[TEAMS.INDIGO];
@@ -374,9 +333,7 @@ export function scoreCurrentEnd(state, callbacks = {}) {
 export function advanceToNextEnd(state) {
   if (state.phase === MATCH_PHASES.MATCH_OVER) return;
   state.currentEnd += 1;
-  if (state.currentEnd > state.totalEnds) {
-    state.isExtraEnd = true;
-  }
+  if (state.currentEnd > state.totalEnds) state.isExtraEnd = true;
   state.deliveryIndex = 0;
   state.stones = [];
   state.brushTrail = [];
@@ -386,4 +343,44 @@ export function advanceToNextEnd(state) {
   state.lastEndResult = null;
   ageSeamsForNextEnd(state.seams, state.currentEnd);
   state.phase = MATCH_PHASES.AIM;
+}
+
+function finishStoneDelivery(state, callbacks) {
+  const delivered = state.stones.find((s) => s.id === state.activeStoneId) ?? null;
+  if (enforceHogLineRule(delivered)) {
+    state.hogNoticeTimer = 2.4;
+  }
+  if (enforceFreeGuardZone(state.stones, state.fgzSnapshot, delivered)) {
+    state.fgzNoticeTimer = 3.0;
+  }
+
+  state.fgzSnapshot = null;
+  state.activeStoneId = null;
+  state.isSweeping = false;
+  state.sweepMode = null;
+
+  if (state.deliveryIndex >= state.stonesPerTeam * 2) {
+    scoreCurrentEnd(state, callbacks);
+  } else {
+    state.phase = MATCH_PHASES.AIM;
+    if (callbacks.onNextTurn) callbacks.onNextTurn(state);
+  }
+}
+
+function spawnImpactSparks(state, x, y, intensity, isGold) {
+  const count = isGold ? 34 : 14;
+  for (let i = 0; i < count; i += 1) {
+    const a = (i / count) * Math.PI * 2 + (state.seamSeedCounter % 7) * 0.21;
+    const spd = (0.75 + ((i * 37) % 10) * 0.22) * Math.min(2.4, intensity * 0.62);
+    state.sparks.push({
+      x,
+      y,
+      vx: Math.cos(a) * spd,
+      vy: Math.sin(a) * spd,
+      life: isGold ? 0.68 + (i % 4) * 0.09 : 0.36,
+      maxLife: isGold ? 0.90 : 0.36,
+      gold: isGold && i % 3 !== 0,
+      size: isGold ? 2.8 + (i % 3) * 1.25 : 2.0,
+    });
+  }
 }

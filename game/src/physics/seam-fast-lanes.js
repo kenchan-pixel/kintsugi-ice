@@ -9,32 +9,6 @@ export const SEAM_LANE_PARAMS = Object.freeze({
   guideTurnRate: 0.85,
 });
 
-function nearestSegmentQuery(px, py, points) {
-  let bestDist = Infinity;
-  let bestTx = 1;
-  let bestTy = 0;
-
-  for (let i = 0; i < points.length - 1; i += 1) {
-    const a = points[i];
-    const b = points[i + 1];
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    const lenSq = dx * dx + dy * dy;
-    if (lenSq < 1e-8) continue;
-    const t = Math.max(0, Math.min(1, ((px - a.x) * dx + (py - a.y) * dy) / lenSq));
-    const qx = a.x + t * dx;
-    const qy = a.y + t * dy;
-    const d = Math.hypot(px - qx, py - qy);
-    if (d < bestDist) {
-      bestDist = d;
-      const len = Math.sqrt(lenSq);
-      bestTx = dx / len;
-      bestTy = dy / len;
-    }
-  }
-  return { dist: bestDist, tx: bestTx, ty: bestTy };
-}
-
 export function sampleSeamFastLane(x, y, seams) {
   let strongest = 0;
   let guideTx = 1;
@@ -94,8 +68,32 @@ export function applySeamLaneGuidance(stone, sample, dt) {
   const delta = Math.sign(cross) * Math.min(angle, maxTurn);
   const c = Math.cos(delta);
   const s = Math.sin(delta);
-  const nvx = stone.vx * c - stone.vy * s;
-  const nvy = stone.vx * s + stone.vy * c;
-  stone.vx = nvx;
-  stone.vy = nvy;
+  stone.vx = stone.vx * c - stone.vy * s;
+  stone.vy = stone.vx * s + stone.vy * c;
+}
+
+function nearestSegmentQuery(px, py, points) {
+  let bestDist = Infinity;
+  let bestTx = 1;
+  let bestTy = 0;
+
+  for (let i = 0; i < points.length - 1; i += 1) {
+    const a = points[i];
+    const b = points[i + 1];
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const lenSq = dx * dx + dy * dy;
+    if (lenSq < 1e-8) continue;
+    const t = Math.max(0, Math.min(1, ((px - a.x) * dx + (py - a.y) * dy) / lenSq));
+    const qx = a.x + t * dx;
+    const qy = a.y + t * dy;
+    const d = Math.hypot(px - qx, py - qy);
+    if (d < bestDist) {
+      bestDist = d;
+      const len = Math.sqrt(lenSq);
+      bestTx = dx / len;
+      bestTy = dy / len;
+    }
+  }
+  return { dist: bestDist, tx: bestTx, ty: bestTy };
 }

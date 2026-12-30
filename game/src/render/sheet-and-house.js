@@ -1,7 +1,8 @@
-// Renders deep celadon-glacier ice, sub-ice club markings, translucent layered house rings (ABOVE gold seams),
-// overhead arena glass-ice specular reflections, and the crafted Shou Sugi Ban wood frame.
+// Renders deep celadon-glacier ice, Kyoto curling-hall frost-etched crest, translucent house rings (ABOVE gold seams),
+// overhead warm-lantern ice reflections, and loads locally baked procedural sprites.
 
 import { SHEET_LAYOUT, worldToCanvasX, worldToCanvasY } from '../sheet-geometry.js';
+import { samplePebbleWearFriction } from '../physics/pebble-wear-and-split-clock.js';
 
 export const HOUSE_PALETTE = Object.freeze({
   ring12Outer: 'rgba(84, 158, 142, 0.44)',
@@ -20,7 +21,33 @@ export const HOUSE_PALETTE = Object.freeze({
   backLine: '#345058',
 });
 
-export function drawIceBackdrop(ctx, assets) {
+export async function loadBakedAssets() {
+  const manifest = {
+    iceSurface: './assets/ice-surface.webp',
+    rinkFrame: './assets/rink-frame.webp',
+    stoneShadow: './assets/stone-shadow.png',
+    stoneBase: './assets/stone-base.png',
+    handleVermilion: './assets/handle-vermilion.png',
+    handleIndigo: './assets/handle-indigo.png',
+  };
+  const entries = Object.entries(manifest);
+  const imgs = await Promise.all(
+    entries.map(
+      ([, src]) =>
+        new Promise((resolve) => {
+          const img = new Image();
+          img.onload = () => resolve(img);
+          img.onerror = () => resolve(null);
+          img.src = src;
+        }),
+    ),
+  );
+  const assets = {};
+  for (let i = 0; i < entries.length; i += 1) assets[entries[i][0]] = imgs[i];
+  return assets;
+}
+
+export function drawIceBackdrop(ctx, assets, currentEnd = 1) {
   const { iceX, iceY, iceWidth, iceHeight } = SHEET_LAYOUT;
   if (assets.iceSurface) {
     ctx.drawImage(assets.iceSurface, iceX, iceY, iceWidth, iceHeight);
@@ -34,23 +61,54 @@ export function drawIceBackdrop(ctx, assets) {
   ctx.rect(iceX, iceY, iceWidth, iceHeight);
   ctx.clip();
 
-  // Subtle frozen under-ice rink emblem & sheet watermark (gives genuine arena depth)
   const teeY = worldToCanvasY(0);
   const hogX = worldToCanvasX(SHEET_LAYOUT.hogX);
-  ctx.font = '900 34px "Segoe UI", system-ui, sans-serif';
-  ctx.fillStyle = 'rgba(72, 118, 126, 0.11)';
+
+  // Subtle authentic late-end pebble-wear frost sheen along well-traveled draw lanes
+  const wearDelta = Math.max(0, samplePebbleWearFriction(currentEnd) - 1.0);
+  if (wearDelta > 0.002) {
+    const wearAlpha = Math.min(0.24, wearDelta * 4.2);
+    for (const laneY of [teeY - 72, teeY, teeY + 72]) {
+      const wg = ctx.createLinearGradient(hogX, laneY - 26, hogX, laneY + 26);
+      wg.addColorStop(0, 'rgba(255, 255, 255, 0)');
+      wg.addColorStop(0.5, `rgba(218, 238, 246, ${wearAlpha})`);
+      wg.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = wg;
+      ctx.fillRect(hogX, laneY - 26, worldToCanvasX(SHEET_LAYOUT.teeX) - hogX + 40, 52);
+    }
+  }
+
+  // Subtle warm Kyoto hall overhead skylight reflections across the left & center pebbled ice
+  for (const band of [
+    { x: hogX + 120, w: 180, a: 0.10 },
+    { x: hogX + 430, w: 220, a: 0.08 },
+  ]) {
+    const g = ctx.createLinearGradient(band.x, iceY, band.x + band.w, iceY + iceHeight);
+    g.addColorStop(0, `rgba(255, 246, 224, ${band.a})`);
+    g.addColorStop(0.5, 'rgba(255, 255, 255, 0.03)');
+    g.addColorStop(1, `rgba(255, 246, 224, ${band.a * 0.7})`);
+    ctx.fillStyle = g;
+    ctx.fillRect(band.x - 40, iceY, band.w + 80, iceHeight);
+  }
+
+  // Refined frost-etched Kyoto Curling Hall Kamon crest beneath left-center ice (intentional championship decal)
+  drawKyotoIceCrest(ctx, hogX + 245, teeY);
+
+  // Under-ice sheet typography
+  ctx.font = '900 32px "Segoe UI", system-ui, sans-serif';
+  ctx.fillStyle = 'rgba(64, 112, 122, 0.13)';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText('SHEET 01', hogX + 36, iceY + 62);
+  ctx.fillText('SHEET 01', hogX + 34, iceY + 58);
 
-  ctx.font = '800 13px "Segoe UI", system-ui, sans-serif';
-  ctx.fillStyle = 'rgba(72, 118, 126, 0.16)';
-  ctx.fillText('KINTSUGI CURLING CLUB · KYOTO ICE HALL', hogX + 38, iceY + 86);
+  ctx.font = '800 12.5px "Segoe UI", system-ui, sans-serif';
+  ctx.fillStyle = 'rgba(64, 112, 122, 0.18)';
+  ctx.fillText('KINTSUGI CURLING CLUB · KYOTO ICE HALL', hogX + 36, iceY + 80);
 
-  // Subtle side-rail boundary lines & frost cushions
+  // Frosted edge rime & playable side-rail boundary lines
   const topBound = worldToCanvasY(-SHEET_LAYOUT.halfWidth);
   const botBound = worldToCanvasY(SHEET_LAYOUT.halfWidth);
-  ctx.strokeStyle = 'rgba(54, 92, 102, 0.22)';
+  ctx.strokeStyle = 'rgba(54, 92, 102, 0.24)';
   ctx.lineWidth = 1.5;
   ctx.beginPath();
   ctx.moveTo(iceX, topBound);
@@ -59,28 +117,17 @@ export function drawIceBackdrop(ctx, assets) {
   ctx.lineTo(iceX + iceWidth, botBound);
   ctx.stroke();
 
-  // Subtle recessed frozen lane rails
   const topGrad = ctx.createLinearGradient(0, iceY, 0, topBound);
-  topGrad.addColorStop(0, 'rgba(34, 62, 74, 0.18)');
-  topGrad.addColorStop(1, 'rgba(34, 62, 74, 0)');
+  topGrad.addColorStop(0, 'rgba(26, 56, 70, 0.22)');
+  topGrad.addColorStop(1, 'rgba(26, 56, 70, 0)');
   ctx.fillStyle = topGrad;
   ctx.fillRect(iceX, iceY, iceWidth, topBound - iceY);
 
   const botGrad = ctx.createLinearGradient(0, botBound, 0, iceY + iceHeight);
-  botGrad.addColorStop(0, 'rgba(34, 62, 74, 0)');
-  botGrad.addColorStop(1, 'rgba(34, 62, 74, 0.18)');
+  botGrad.addColorStop(0, 'rgba(26, 56, 70, 0)');
+  botGrad.addColorStop(1, 'rgba(26, 56, 70, 0.22)');
   ctx.fillStyle = botGrad;
   ctx.fillRect(iceX, botBound, iceWidth, iceY + iceHeight - botBound);
-
-  // Subtle subtle center-ice crest watermark
-  ctx.strokeStyle = 'rgba(84, 130, 136, 0.08)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.arc(hogX + 260, teeY, 64, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(hogX + 260, teeY, 50, 0, Math.PI * 2);
-  ctx.stroke();
 
   ctx.restore();
 }
@@ -98,7 +145,7 @@ export function drawHouseAndLines(ctx) {
   ctx.rect(iceX, iceY, iceWidth, iceHeight);
   ctx.clip();
 
-  // 12-ft celadon jade ring (rich translucent under-ice gradient, drawn strictly ABOVE gold seams)
+  // 12-ft celadon jade ring (painted strictly ABOVE gold seams)
   const r12 = SHEET_LAYOUT.houseR12 * pxPerMeter;
   const g12 = ctx.createRadialGradient(teeX - 30, teeY - 30, r12 * 0.2, teeX, teeY, r12);
   g12.addColorStop(0, HOUSE_PALETTE.ring12Inner);
@@ -111,7 +158,6 @@ export function drawHouseAndLines(ctx) {
   ctx.strokeStyle = HOUSE_PALETTE.ring12Stroke;
   ctx.stroke();
 
-  // Subtle decorative brass hairline just inside 12-ft edge
   ctx.beginPath();
   ctx.arc(teeX, teeY, r12 - 5, 0, Math.PI * 2);
   ctx.strokeStyle = 'rgba(224, 184, 98, 0.34)';
@@ -131,7 +177,7 @@ export function drawHouseAndLines(ctx) {
   ctx.strokeStyle = HOUSE_PALETTE.ring8Stroke;
   ctx.stroke();
 
-  // 4-ft warm ochre ring (distinct from vermilion/indigo stones and 24K gold seams)
+  // 4-ft warm ochre ring
   const r4 = SHEET_LAYOUT.houseR4 * pxPerMeter;
   const g4 = ctx.createRadialGradient(teeX - 10, teeY - 10, r4 * 0.1, teeX, teeY, r4);
   g4.addColorStop(0, HOUSE_PALETTE.ring4Inner);
@@ -144,7 +190,7 @@ export function drawHouseAndLines(ctx) {
   ctx.strokeStyle = HOUSE_PALETTE.ring4Stroke;
   ctx.stroke();
 
-  // Fine compass tick marks at 45-degree intervals on 8-ft & 12-ft rings
+  // Compass tick marks on 12-ft ring
   ctx.strokeStyle = 'rgba(47, 100, 92, 0.28)';
   ctx.lineWidth = 1.2;
   for (let k = 0; k < 8; k += 1) {
@@ -165,28 +211,22 @@ export function drawHouseAndLines(ctx) {
   ctx.strokeStyle = HOUSE_PALETTE.buttonStroke;
   ctx.stroke();
 
-  // Fine gold ring emblem inside button
   ctx.beginPath();
   ctx.arc(teeX, teeY, rBtn - 4.5, 0, Math.PI * 2);
   ctx.strokeStyle = 'rgba(206, 162, 66, 0.55)';
   ctx.lineWidth = 1.1;
   ctx.stroke();
 
-  // Center line across sheet
+  // Regulation sheet lines
   ctx.strokeStyle = HOUSE_PALETTE.guideLine;
   ctx.lineWidth = 1.4;
   ctx.beginPath();
   ctx.moveTo(iceX + 12, teeY);
   ctx.lineTo(backX + 30, teeY);
-  ctx.stroke();
-
-  // Tee line
-  ctx.beginPath();
   ctx.moveTo(teeX, iceY + 10);
   ctx.lineTo(teeX, iceY + iceHeight - 10);
   ctx.stroke();
 
-  // Back line
   ctx.strokeStyle = HOUSE_PALETTE.backLine;
   ctx.lineWidth = 2.2;
   ctx.beginPath();
@@ -194,8 +234,8 @@ export function drawHouseAndLines(ctx) {
   ctx.lineTo(backX, iceY + iceHeight - 8);
   ctx.stroke();
 
-  // Far Hog line (crisp dark regulation band with fine twin frost highlight)
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+  // Far Hog line
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.58)';
   ctx.lineWidth = 8;
   ctx.beginPath();
   ctx.moveTo(hogX, iceY + 4);
@@ -208,7 +248,7 @@ export function drawHouseAndLines(ctx) {
   ctx.lineTo(hogX, iceY + iceHeight - 4);
   ctx.stroke();
 
-  // Crafted wooden & rubber hack footholds at delivery origin
+  // Crafted wooden & rubber hack footholds
   for (const sy of [teeY - 24, teeY + 12]) {
     ctx.fillStyle = 'rgba(20, 32, 38, 0.28)';
     ctx.beginPath();
@@ -223,17 +263,17 @@ export function drawHouseAndLines(ctx) {
     ctx.stroke();
   }
 
-  // Glossy overhead skylight specular sheen sweeping diagonally over the ice & house (gives wet-ice depth)
+  // Glossy overhead arena specular sheen across the house & ice
   const sheen = ctx.createLinearGradient(teeX - 380, iceY, teeX + 260, iceY + iceHeight);
   sheen.addColorStop(0.0, 'rgba(255, 255, 255, 0)');
   sheen.addColorStop(0.38, 'rgba(255, 255, 255, 0.14)');
   sheen.addColorStop(0.47, 'rgba(255, 255, 255, 0.04)');
-  sheen.addColorStop(0.68, 'rgba(255, 248, 230, 0.11)');
+  sheen.addColorStop(0.68, 'rgba(255, 248, 230, 0.12)');
   sheen.addColorStop(1.0, 'rgba(255, 255, 255, 0)');
   ctx.fillStyle = sheen;
   ctx.fillRect(iceX, iceY, iceWidth, iceHeight);
 
-  // Subtle crisp regulation line stamps
+  // Regulation stamps
   ctx.font = '800 11px "Segoe UI", system-ui, sans-serif';
   ctx.fillStyle = 'rgba(40, 68, 76, 0.72)';
   ctx.textAlign = 'left';
@@ -242,7 +282,7 @@ export function drawHouseAndLines(ctx) {
   ctx.fillText('TEE', teeX + 7, iceY + 22);
   ctx.fillText('BACK', backX + 7, iceY + 22);
 
-  // Crisp button crosshair
+  // Button crosshair
   ctx.strokeStyle = 'rgba(40, 62, 70, 0.58)';
   ctx.lineWidth = 1.4;
   ctx.beginPath();
@@ -264,5 +304,45 @@ export function drawRinkFrame(ctx, assets) {
   ctx.strokeStyle = '#1C1614';
   ctx.lineWidth = 32;
   ctx.strokeRect(16, 94, SHEET_LAYOUT.canvasWidth - 32, SHEET_LAYOUT.canvasHeight - 134);
+  ctx.restore();
+}
+
+function drawKyotoIceCrest(ctx, cx, cy) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.strokeStyle = 'rgba(58, 112, 122, 0.13)';
+  ctx.lineWidth = 1.8;
+
+  // Outer championship ice-ring decal
+  ctx.beginPath();
+  ctx.arc(0, 0, 68, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(0, 0, 56, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Subtle 8-point Kyoto geometric kamon diamond star etched beneath the ice
+  ctx.beginPath();
+  for (let i = 0; i < 8; i += 1) {
+    const a = (i * Math.PI) / 4;
+    ctx.moveTo(Math.cos(a) * 18, Math.sin(a) * 18);
+    ctx.lineTo(Math.cos(a) * 54, Math.sin(a) * 54);
+  }
+  ctx.stroke();
+
+  // Delicate nested rotated squares (kamon motif)
+  for (const rot of [0, Math.PI / 4]) {
+    ctx.save();
+    ctx.rotate(rot);
+    ctx.strokeRect(-27, -27, 54, 54);
+    ctx.restore();
+  }
+
+  // Subtle pale gold-ice center stone emblem inside crest
+  ctx.beginPath();
+  ctx.arc(0, 0, 14, 0, Math.PI * 2);
+  ctx.strokeStyle = 'rgba(184, 142, 62, 0.18)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
   ctx.restore();
 }
