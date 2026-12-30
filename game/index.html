@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KINTSUGI ICE — Curling Club</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <main id="rink-stage">
+    <canvas id="curling-canvas" width="1280" height="800" aria-label="Kintsugi Ice Curling Rink"></canvas>
+    <section id="menu-drawer" class="hidden" aria-label="Match Menu">
+      <div class="menu-card">
+        <p class="menu-kicker">KINTSUGI ICE · CURLING CLUB</p>
+        <h1 class="menu-title">Crack the Ice. Ride the Gold.</h1>
+        <p class="menu-desc">
+          Heavy take-outs fracture the sheet into golden Kintsugi fast lanes (-15% friction, -30% curl) that reshape later ends.
+        </p>
+        <div class="menu-grid">
+          <button id="btn-play-ai-6" type="button" class="primary">Play 6 Ends vs AI Skip</button>
+          <button id="btn-play-ai-4" type="button">Quick 4 Ends vs AI</button>
+          <button id="btn-play-2p-6" type="button">2-Player Local (6 Ends)</button>
+          <button id="btn-play-ai-8" type="button">Full 8 Ends Championship</button>
+        </div>
+        <div class="menu-sub">
+          <span class="sub-label">Exhibition Moments (Playable Seed 7):</span>
+          <div class="exhibition-row">
+            <button id="btn-ex-cover" type="button">End 6 Decider</button>
+            <button id="btn-ex-aim" type="button">Seam Draw</button>
+            <button id="btn-ex-takeout" type="button">Heavy Take-out</button>
+            <button id="btn-ex-final" type="button">Final Measure</button>
+          </div>
+        </div>
+        <button id="btn-close-menu" type="button" class="ghost">Resume Current Sheet</button>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

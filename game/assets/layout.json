@@ -1,0 +1,51 @@
+{
+  "canvas": {
+    "width": 1280,
+    "height": 800
+  },
+  "ice": {
+    "x": 32,
+    "y": 110,
+    "width": 1216,
+    "height": 620
+  },
+  "world": {
+    "pxPerMeter": 120,
+    "deliveryX": 0.0,
+    "hogX": 0.6,
+    "teeX": 6.5,
+    "backX": 8.3,
+    "halfWidth": 2.4,
+    "originCanvasX": 96,
+    "originCanvasY": 420,
+    "houseRadiiM": {
+      "r12": 1.8,
+      "r8": 1.2,
+      "r4": 0.6,
+      "button": 0.17
+    },
+    "stoneRadiusM": 0.175
+  },
+  "hud": {
+    "plaqueHeight": 88,
+    "bottomBarY": 752,
+    "houseCam": {
+      "x": 1060,
+      "y": 546,
+      "width": 182,
+      "height": 178
+    },
+    "deliveryCard": {
+      "x": 42,
+      "y": 608,
+      "width": 244,
+      "height": 114
+    },
+    "seamLegend": {
+      "x": 1062,
+      "y": 118,
+      "width": 180,
+      "height": 58
+    }
+  }
+}
