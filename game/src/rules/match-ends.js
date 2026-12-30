@@ -114,6 +114,7 @@ export function createDeliveredStone(state, team, offsetY, angleRad, weight, spi
     angle: spinDir > 0 ? -0.55 : 0.55,
     active: true,
     onSeam: false,
+    goldCharge: 0,
     trail: [{ x: SHEET_LAYOUT.deliveryX, y: Math.max(-1.25, Math.min(1.25, offsetY)) }],
   };
   return stone;
@@ -232,6 +233,25 @@ export function stepMatchPhysics(state, dt, sweepingInput, callbacks = {}) {
     stone.onSeam = seamSample.onSeam;
     applySeamLaneGuidance(stone, seamSample, dt);
 
+    // Kintsugi Resonance: gliding over a gold seam builds golden momentum charge & trails subtle gold flecks
+    if (seamSample.onSeam && Math.hypot(stone.vx, stone.vy) > 0.25) {
+      stone.goldCharge = Math.min(1, (stone.goldCharge ?? 0) + dt * 1.15);
+      if (Math.floor(state.matchTimeSec * 120) % 5 === 0) {
+        state.sparks.push({
+          x: stone.x - (stone.vx * 0.04),
+          y: stone.y - (stone.vy * 0.04),
+          vx: -stone.vx * 0.14 + (((state.sparks.length % 5) - 2) * 0.12),
+          vy: -stone.vy * 0.14 + (((state.sparks.length % 3) - 1) * 0.14),
+          life: 0.34,
+          maxLife: 0.34,
+          gold: true,
+          size: 2.0,
+        });
+      }
+    } else if ((stone.goldCharge ?? 0) > 0) {
+      stone.goldCharge = Math.max(0, stone.goldCharge - dt * 0.22);
+    }
+
     const isAct = stone.id === state.activeStoneId;
     const fMult = seamSample.frictionMult * (isAct ? sweepMods.frictionMult : 1.0);
     const cMult = seamSample.curlMult * (isAct ? sweepMods.curlMult : 1.0);
@@ -263,6 +283,16 @@ export function stepMatchPhysics(state, dt, sweepingInput, callbacks = {}) {
   const impacts = resolveStoneCollisions(state.stones);
   for (let i = 0; i < impacts.length; i += 1) {
     const imp = impacts[i];
+    // Kintsugi Resonance release: a gold-charged stone transfers +18% extra knockout impulse on impact!
+    const boostCharge = Math.max(imp.stoneA.goldCharge ?? 0, imp.stoneB.goldCharge ?? 0);
+    if (boostCharge > 0.25) {
+      const bonus = 0.18 * boostCharge * imp.impactSpeed;
+      imp.stoneB.vx += imp.nx * bonus;
+      imp.stoneB.vy += imp.ny * bonus;
+      imp.impactSpeed *= 1 + 0.18 * boostCharge;
+      imp.stoneA.goldCharge = 0;
+      imp.stoneB.goldCharge = 0;
+    }
     state.seamSeedCounter += 17;
     const newSeam = maybeCrackGoldSeam(state.seams, imp, state.currentEnd, state.endNewSeams, state.seamSeedCounter);
     if (newSeam) {

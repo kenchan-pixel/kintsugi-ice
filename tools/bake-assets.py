@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """
-Procedural offline asset baker for KINTSUGI ICE.
+Procedural offline asset baker for KINTSUGI ICE (High-craft edition).
 Generates all textures purely from math + Pillow (zero external downloads):
-  - game/assets/ice-surface.webp   (1216x620 celadon frost pebbled ice)
-  - game/assets/rink-frame.webp    (1280x800 shou sugi ban frame + lantern glow + inner bevel)
-  - game/assets/stone-shadow.png   (128x128 fixed directional contact shadow)
-  - game/assets/stone-base.png     (128x128 granite base with fixed top-left specular + AO)
-  - game/assets/handle-vermilion.png (128x128 rotatable vermilion #D93829 cap + gooseneck handle)
-  - game/assets/handle-indigo.png    (128x128 rotatable ink-indigo #1E4E8C cap + gooseneck handle)
-  - game/assets/layout.json        (exact pixel/world layout metrics)
+  - game/assets/ice-surface.webp     (1216x620 luminous deep celadon-glacier ice with overhead rink light bands)
+  - game/assets/rink-frame.webp      (1280x800 shou sugi ban cedar frame, brass corner hardware, warm paper lanterns)
+  - game/assets/stone-shadow.png     (128x128 directional contact shadow + soft cool ice reflection)
+  - game/assets/stone-base.png       (128x128 glossy Ailsa Craig granite with specular rim & gold inlay collar)
+  - game/assets/handle-vermilion.png (128x128 lacquer vermilion #D93829 cap + sculpted gooseneck handle)
+  - game/assets/handle-indigo.png    (128x128 lacquer ink-indigo #1E4E8C cap + sculpted gooseneck handle)
+  - game/assets/layout.json          (exact pixel/world layout metrics)
 """
 
 from __future__ import annotations
@@ -66,60 +66,98 @@ def value_noise(x: float, y: float, seed: int = 0) -> float:
 
 
 def bake_ice_surface() -> Path:
-    """Bright celadon-frost ice (#E6F1ED) with subtle pebbled specular sheen."""
-    # Generate at half resolution for smooth organic mottling, then upscale + crisp micro pebble
+    """
+    Deep, translucent celadon-glacier curling ice with:
+      - Cool glacier edge vignette giving spatial depth
+      - Soft overhead arena skylight / paper-lantern specular bands reflected in the polished ice
+      - Subtle sub-surface frozen crystal clouds and fine pebbled sparkle
+    """
     hw, hh = ICE_W // 2, ICE_H // 2
     base = Image.new("RGB", (hw, hh))
     px = base.load()
+
+    # Overhead warm-white arena fixture reflections (x normalized along sheet)
+    lamps = [(0.16, 0.0, 0.09, 0.55), (0.44, 0.0, 0.11, 0.72), (0.71, 0.0, 0.16, 1.0)]
+
     for y in range(hh):
         ny = (y / hh) * 2.0 - 1.0  # -1..1 across sheet width
-        edge_cool = ny * ny  # slightly cooler near rails
+        rail_depth = ny * ny
+        # Subtle warm lantern spill from the four wooden corners onto the ice edges
+        corner_y = math.exp(-((abs(ny) - 1.0) ** 2) * 14.0)
         for x in range(hw):
             nx = x / hw
-            # Subtle rink ceiling lantern reflection softly brightening the center-right house zone
-            house_dx = (nx - 0.70) * 1.4
-            house_dy = ny * 0.9
-            house_glow = math.exp(-(house_dx * house_dx + house_dy * house_dy) * 2.2) * 7.5
-            # Longitudinal subtle ice grain
-            grain = (
-                value_noise(x * 0.045, y * 0.24, 11) * 0.65
-                + value_noise(x * 0.14, y * 0.55, 29) * 0.35
-            )
-            pebble = (grain - 0.5) * 8.0
-            r = 232.0 - edge_cool * 12.0 + house_glow + pebble
-            g = 242.0 - edge_cool * 9.0 + house_glow + pebble * 0.95
-            b = 239.0 - edge_cool * 6.0 + house_glow * 0.85 + pebble * 0.9
+            # Sub-surface deep glacial clouding (gives ice depth instead of flat paper white)
+            cloud1 = value_noise(x * 0.018, y * 0.032, 17)
+            cloud2 = value_noise(x * 0.055, y * 0.11, 43)
+            grain = value_noise(x * 0.09, y * 0.36, 89)
+            depth_tex = (cloud1 * 0.55 + cloud2 * 0.30 + grain * 0.15) - 0.5
+
+            # Overhead arena light reflection strips + main spotlight on house
+            spec_light = 0.0
+            for lx, ly, sx, amp in lamps:
+                dx = (nx - lx) / sx
+                dy = (ny - ly) / 0.82
+                spec_light += amp * math.exp(-(dx * dx + dy * dy) * 1.9)
+
+            # Diagonal silky ice sheen sweep
+            diag = math.exp(-(((nx * 1.3 - ny * 0.45 - 0.72) / 0.28) ** 2)) * 0.45
+
+            # Warm corner lantern reflection kissing the ice border
+            corner_x = math.exp(-((nx - 0.02) ** 2) * 24.0) + math.exp(-((nx - 0.98) ** 2) * 24.0)
+            warm_kiss = corner_x * corner_y * 16.0
+
+            # Rich glacier celadon palette: bright center (#ECF6F5), cool aqua-slate rails (#BFD5D7)
+            r = 216.0 - rail_depth * 28.0 + spec_light * 21.0 + diag * 12.0 + depth_tex * 15.0 + warm_kiss * 1.15
+            g = 232.0 - rail_depth * 21.0 + spec_light * 18.0 + diag * 12.0 + depth_tex * 14.0 + warm_kiss * 0.65
+            b = 234.0 - rail_depth * 14.0 + spec_light * 15.0 + diag * 10.0 + depth_tex * 12.0 - warm_kiss * 0.2
             px[x, y] = (clamp(r), clamp(g), clamp(b))
 
     img = base.resize((ICE_W, ICE_H), Image.Resampling.BICUBIC)
-    # Add crisp fine frost pebble speckles and ultra-faint longitudinal sheen lines
     overlay = Image.new("RGBA", (ICE_W, ICE_H), (0, 0, 0, 0))
     draw = ImageDraw.Draw(overlay)
-    rng = random.Random(20261228)
-    for _ in range(2800):
+    rng = random.Random(20261230)
+
+    # Subtle curved old stone sweep arcs & ice scratches embedded deep under the gloss
+    for _ in range(28):
+        y0 = rng.randint(55, ICE_H - 55)
+        x0 = rng.randint(20, ICE_W - 360)
+        span = rng.randint(180, 420)
+        bend = rng.randint(-28, 28)
+        pts = [
+            (x0, y0),
+            (x0 + span * 0.5, y0 + bend * 0.4),
+            (x0 + span, y0 + bend),
+        ]
+        draw.line(pts, fill=(255, 255, 255, rng.randint(14, 28)), width=1)
+
+    # Crisp frozen pebble highlights + deep micro-glint crystals
+    for _ in range(4200):
         x = rng.randint(0, ICE_W - 1)
         y = rng.randint(0, ICE_H - 1)
-        rad = rng.choice((1, 1, 2))
-        if rng.random() < 0.65:
-            draw.ellipse((x, y, x + rad, y + rad), fill=(255, 255, 255, rng.randint(16, 36)))
+        rad = rng.choice((1, 1, 1, 2))
+        roll = rng.random()
+        if roll < 0.62:
+            draw.ellipse((x, y, x + rad, y + rad), fill=(255, 255, 255, rng.randint(20, 48)))
+        elif roll < 0.92:
+            draw.ellipse((x, y, x + rad, y + rad), fill=(150, 192, 198, rng.randint(16, 36)))
         else:
-            draw.ellipse((x, y, x + rad, y + rad), fill=(180, 206, 200, rng.randint(14, 30)))
-
-    for _ in range(38):
-        y = rng.randint(24, ICE_H - 24)
-        x0 = rng.randint(0, ICE_W // 2)
-        x1 = min(ICE_W - 1, x0 + rng.randint(180, 520))
-        draw.line((x0, y, x1, y), fill=(255, 255, 255, rng.randint(10, 22)), width=1)
+            # Tiny diamond ice sparkle
+            draw.ellipse((x, y, x + 2, y + 2), fill=(240, 252, 255, rng.randint(55, 95)))
 
     img = Image.alpha_composite(img.convert("RGBA"), overlay).convert("RGB")
     out = ASSETS_DIR / "ice-surface.webp"
-    img.save(out, "WEBP", quality=88, method=6)
+    img.save(out, "WEBP", quality=90, method=6)
     return out
 
 
 def bake_rink_frame() -> Path:
-    """Shou sugi ban charred cedar frame with warm lantern corner glow & recessed ice bevel."""
-    # Render wood grain at half res for rich silky charcoal-wood grain, then upscale
+    """
+    Crafted Shou Sugi Ban charred-cedar club rink frame:
+      - Rich charred cedar planks with brass inlay molding
+      - Recessed dark ice well shadow + subtle inner frost lip
+      - Four glowing warm Japanese paper-lantern sconces at the rink corners with soft amber light wash
+      - Brass corner brackets & scoreboard timber beam detailing
+    """
     hw, hh = CANVAS_W // 2, CANVAS_H // 2
     wood = Image.new("RGBA", (hw, hh), (24, 19, 17, 255))
     px = wood.load()
@@ -127,90 +165,113 @@ def bake_rink_frame() -> Path:
     ix0, iy0 = ICE_X // 2, ICE_Y // 2
     ix1, iy1 = (ICE_X + ICE_W) // 2, (ICE_Y + ICE_H) // 2
 
-    corners = [
-        (0.0, 0.0),
-        (hw - 1.0, 0.0),
-        (0.0, hh - 1.0),
-        (hw - 1.0, hh - 1.0),
+    lantern_pts = [
+        (10.0, 48.0),
+        (hw - 10.0, 48.0),
+        (10.0, hh - 28.0),
+        (hw - 10.0, hh - 28.0),
     ]
 
     for y in range(hh):
-        plank_seam = 1.0 if (y % 22 == 0) else 0.0
+        plank_seam = 1.0 if (y % 18 == 0) else 0.0
         for x in range(hw):
             if ix0 <= x < ix1 and iy0 <= y < iy1:
                 px[x, y] = (0, 0, 0, 0)
                 continue
-            # Charred wood longitudinal fibers
-            g1 = value_noise(x * 0.035, y * 0.38, 101)
-            g2 = value_noise(x * 0.14, y * 0.95, 211)
-            grain = (g1 * 0.7 + g2 * 0.3) - 0.5
-            # Warm lantern corner glow
-            lantern = 0.0
-            for cx, cy in corners:
-                dx = (x - cx) / 145.0
-                dy = (y - cy) / 110.0
-                d2 = dx * dx + dy * dy
-                lantern += math.exp(-d2 * 1.65)
-            # Also gentle warm lamp wash along top scoreboard bar
-            top_glow = math.exp(-(((x - hw * 0.5) / 260.0) ** 2 + ((y - 22.0) / 38.0) ** 2)) * 0.45
-            warm = min(1.3, lantern * 0.65 + top_glow)
+            g1 = value_noise(x * 0.032, y * 0.36, 101)
+            g2 = value_noise(x * 0.14, y * 0.92, 211)
+            knot = value_noise(x * 0.06, y * 0.08, 307)
+            grain = (g1 * 0.62 + g2 * 0.28 + knot * 0.10) - 0.5
 
-            base_r = 28.0 + grain * 18.0 - plank_seam * 9.0 + warm * 46.0
-            base_g = 23.0 + grain * 15.0 - plank_seam * 8.0 + warm * 28.0
-            base_b = 20.0 + grain * 12.0 - plank_seam * 7.0 + warm * 12.0
+            lantern = 0.0
+            for cx, cy in lantern_pts:
+                dx = (x - cx) / 135.0
+                dy = (y - cy) / 96.0
+                lantern += math.exp(-(dx * dx + dy * dy) * 1.4)
+
+            top_wash = math.exp(-(((x - hw * 0.5) / 290.0) ** 2 + ((y - 22.0) / 36.0) ** 2)) * 0.58
+            warm = min(1.5, lantern * 0.85 + top_wash)
+
+            base_r = 30.0 + grain * 22.0 - plank_seam * 10.0 + warm * 62.0
+            base_g = 23.0 + grain * 17.0 - plank_seam * 8.0 + warm * 38.0
+            base_b = 19.0 + grain * 13.0 - plank_seam * 7.0 + warm * 14.0
             px[x, y] = (clamp(base_r), clamp(base_g), clamp(base_b), 255)
 
     frame = wood.resize((CANVAS_W, CANVAS_H), Image.Resampling.BICUBIC)
-    # Crisp cutout for the ice sheet
     cut_mask = Image.new("L", (CANVAS_W, CANVAS_H), 255)
-    cd = ImageDraw.Draw(cut_mask)
-    cd.rectangle((ICE_X, ICE_Y, ICE_X + ICE_W - 1, ICE_Y + ICE_H - 1), fill=0)
+    ImageDraw.Draw(cut_mask).rectangle((ICE_X, ICE_Y, ICE_X + ICE_W - 1, ICE_Y + ICE_H - 1), fill=0)
     frame.putalpha(cut_mask)
 
-    # Inner recessed shadow cast onto the ice edges + gilded kintsugi brass trim around ice well
+    # Deep recessed rail shadow cast onto the ice edges
     shadow_layer = Image.new("RGBA", (CANVAS_W, CANVAS_H), (0, 0, 0, 0))
     sd = ImageDraw.Draw(shadow_layer)
-    # Draw dark inner border just inside the ice well, blur it, then clip to ice well
-    sd.rectangle((ICE_X - 4, ICE_Y - 4, ICE_X + ICE_W + 3, ICE_Y + ICE_H + 3), outline=(10, 14, 16, 175), width=12)
-    shadow_layer = shadow_layer.filter(ImageFilter.GaussianBlur(radius=7))
-    # Zero alpha outside the ice well
+    sd.rectangle((ICE_X - 6, ICE_Y - 6, ICE_X + ICE_W + 5, ICE_Y + ICE_H + 5), outline=(8, 16, 22, 200), width=16)
+    shadow_layer = shadow_layer.filter(ImageFilter.GaussianBlur(radius=9))
     ice_only_mask = Image.new("L", (CANVAS_W, CANVAS_H), 0)
     ImageDraw.Draw(ice_only_mask).rectangle((ICE_X, ICE_Y, ICE_X + ICE_W - 1, ICE_Y + ICE_H - 1), fill=255)
     r, g, b, a = shadow_layer.split()
     a = Image.composite(a, Image.new("L", (CANVAS_W, CANVAS_H), 0), ice_only_mask)
     shadow_layer = Image.merge("RGBA", (r, g, b, a))
 
-    composed = Image.alpha_composite(shadow_layer, frame)
+    # Warm corner lantern glow spilling softly across both the timber rails and the ice corners
+    glow_layer = Image.new("RGBA", (CANVAS_W, CANVAS_H), (0, 0, 0, 0))
+    gd = ImageDraw.Draw(glow_layer)
+    sconces = [
+        (ICE_X - 10, ICE_Y - 4),
+        (ICE_X + ICE_W + 10, ICE_Y - 4),
+        (ICE_X - 10, ICE_Y + ICE_H + 4),
+        (ICE_X + ICE_W + 10, ICE_Y + ICE_H + 4),
+    ]
+    for sx, sy in sconces:
+        gd.ellipse((sx - 84, sy - 68, sx + 84, sy + 68), fill=(255, 192, 92, 56))
+        gd.ellipse((sx - 36, sy - 30, sx + 36, sy + 30), fill=(255, 224, 148, 92))
+    glow_layer = glow_layer.filter(ImageFilter.GaussianBlur(radius=22))
 
-    # Crisp brass/gold inlay trim & scoreboard divider line
+    composed = Image.alpha_composite(shadow_layer, frame)
+    composed = Image.alpha_composite(composed, glow_layer)
+
+    # Crisp brass inlay trim, beveled wood molding, and lantern jewel caps
     td = ImageDraw.Draw(composed)
-    # Outer brass rim around the ice well
-    td.rectangle((ICE_X - 2, ICE_Y - 2, ICE_X + ICE_W + 1, ICE_Y + ICE_H + 1), outline=(196, 156, 86, 215), width=2)
-    td.rectangle((ICE_X - 5, ICE_Y - 5, ICE_X + ICE_W + 4, ICE_Y + ICE_H + 4), outline=(74, 56, 36, 180), width=1)
-    # Top plaque bottom hairline
-    td.line((20, 88, CANVAS_W - 20, 88), fill=(196, 156, 86, 130), width=1)
-    # Bottom bar top hairline
-    td.line((20, 752, CANVAS_W - 20, 752), fill=(196, 156, 86, 110), width=1)
+    # Double gilded molding around the ice sheet
+    td.rectangle((ICE_X - 2, ICE_Y - 2, ICE_X + ICE_W + 1, ICE_Y + ICE_H + 1), outline=(228, 184, 96, 235), width=2)
+    td.rectangle((ICE_X - 6, ICE_Y - 6, ICE_X + ICE_W + 5, ICE_Y + ICE_H + 5), outline=(122, 90, 42, 200), width=2)
+    td.rectangle((ICE_X - 9, ICE_Y - 9, ICE_X + ICE_W + 8, ICE_Y + ICE_H + 8), outline=(18, 13, 10, 220), width=1)
+
+    # Corner brass brackets + glowing warm lantern bulbs
+    for sx, sy in sconces:
+        td.ellipse((sx - 7, sy - 7, sx + 7, sy + 7), fill=(118, 76, 24, 255), outline=(244, 204, 114, 255), width=2)
+        td.ellipse((sx - 4, sy - 4, sx + 4, sy + 4), fill=(255, 242, 196, 255))
+
+    # Top scoreboard brass rail divider & bottom rail divider
+    td.line((18, 88, CANVAS_W - 18, 88), fill=(224, 178, 92, 180), width=2)
+    td.line((18, 90, CANVAS_W - 18, 90), fill=(14, 10, 8, 220), width=1)
+    td.line((18, 751, CANVAS_W - 18, 751), fill=(224, 178, 92, 150), width=1)
+
+    # Decorative subtle brass studs along scoreboard header
+    for rx in (14, CANVAS_W - 14):
+        for ry in (14, 74):
+            td.ellipse((rx - 3, ry - 3, rx + 3, ry + 3), fill=(224, 180, 92, 220), outline=(66, 46, 18, 255))
 
     out = ASSETS_DIR / "rink-frame.webp"
-    composed.save(out, "WEBP", quality=90, method=6)
+    composed.save(out, "WEBP", quality=92, method=6)
     return out
 
 
 def bake_stone_shadow() -> Path:
-    """Fixed directional contact shadow (offset down-right), never rotated."""
+    """Fixed directional contact shadow + soft cool specular under-reflection on glossy ice."""
     size = 128
     img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
-    cx, cy = 69, 71
-    # Ambient soft spread
-    draw.ellipse((cx - 50, cy - 50, cx + 50, cy + 50), fill=(18, 28, 34, 88))
-    img = img.filter(ImageFilter.GaussianBlur(radius=6))
-    # Tighter dark contact shadow directly under base
+    # Soft elongated ambient shadow to bottom-right
+    draw.ellipse((70 - 50, 73 - 50, 70 + 50, 73 + 50), fill=(12, 26, 36, 98))
+    img = img.filter(ImageFilter.GaussianBlur(radius=6.5))
+
+    # Tight grounded contact occlusion directly beneath running band
     tight = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     td = ImageDraw.Draw(tight)
-    td.ellipse((66 - 46, 67 - 46, 66 + 46, 67 + 46), fill=(14, 22, 28, 128))
-    tight = tight.filter(ImageFilter.GaussianBlur(radius=2.5))
+    td.ellipse((66 - 47, 68 - 47, 66 + 47, 68 + 47), fill=(8, 18, 26, 152))
+    tight = tight.filter(ImageFilter.GaussianBlur(radius=2.2))
+
     img = Image.alpha_composite(img, tight)
     out = ASSETS_DIR / "stone-shadow.png"
     img.save(out, "PNG", optimize=True)
@@ -219,8 +280,8 @@ def bake_stone_shadow() -> Path:
 
 def bake_stone_base() -> Path:
     """
-    256x256 supersampled granite curling stone base -> 128x128 PNG.
-    Fixed top-left directional light + granite mineral speckles + polished striking band + AO.
+    256x256 supersampled glossy Ailsa Craig granite curling stone -> 128x128 PNG.
+    Fixed top-left arena key light + bright ice rim bounce + subtle Kintsugi brass collar ring.
     """
     S = 256
     cx = cy = (S - 1) / 2.0
@@ -228,15 +289,13 @@ def bake_stone_base() -> Path:
     img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
     px = img.load()
 
-    # Fixed top-left key light vector (normalized)
-    lx, ly, lz = -0.52, -0.58, 0.63
+    lx, ly, lz = -0.54, -0.60, 0.59
 
     for y in range(S):
         for x in range(S):
             dx = (x - cx) / R
             dy = (y - cy) / R
-            r2 = dx * dx + dy * dy
-            dist = math.sqrt(r2)
+            dist = math.sqrt(dx * dx + dy * dy)
             if dist > 1.03:
                 continue
 
@@ -246,59 +305,58 @@ def bake_stone_base() -> Path:
                 if alpha <= 0:
                     continue
 
-            # Height profile: domed shoulder + subtle striking band chamfer
             clamped_r = min(0.999, dist)
-            # Dome normal
-            nz = math.sqrt(max(0.04, 1.0 - clamped_r * clamped_r * 0.88))
-            nx = dx * 0.94
-            ny = dy * 0.94
+            nz = math.sqrt(max(0.04, 1.0 - clamped_r * clamped_r * 0.90))
+            nx = dx * 0.95
+            ny = dy * 0.95
             inv_len = 1.0 / math.sqrt(nx * nx + ny * ny + nz * nz)
             nx *= inv_len
             ny *= inv_len
             nz *= inv_len
 
             ndotl = max(0.0, nx * lx + ny * ly + nz * lz)
-            # Half-vector specular (view = (0,0,1))
             hx, hy, hz = lx, ly, lz + 1.0
             hlen = math.sqrt(hx * hx + hy * hy + hz * hz)
             ndoth = max(0.0, (nx * hx + ny * hy + nz * hz) / hlen)
 
-            # Granite mineral texture (warm grey Ailsa Craig granite speckles)
             n_coarse = value_noise(x * 0.16, y * 0.16, 401)
-            n_fine = value_noise(x * 0.48, y * 0.48, 509)
-            speck = (n_coarse * 0.55 + n_fine * 0.45) - 0.5
+            n_fine = value_noise(x * 0.52, y * 0.52, 509)
+            mica = 1.0 if value_noise(x * 0.85, y * 0.85, 733) > 0.84 else 0.0
+            speck = (n_coarse * 0.52 + n_fine * 0.48) - 0.5
 
-            # Radial zones:
-            # 0.92..1.00 dark crisp outer rim for thumbnail readability
-            # 0.78..0.92 lighter matte striking band
-            # 0.55..0.78 polished dark-warm granite shoulder
-            # 0.00..0.55 recessed collar seat (covered by colored cap, with AO ring at 0.56..0.63)
             if dist >= 0.935:
-                base_r, base_g, base_b = 58.0, 62.0, 66.0
-                spec_pow, spec_str = 24.0, 0.20
-            elif dist >= 0.78:
-                # Striking band: brighter warm grey granite
-                base_r, base_g, base_b = 178.0 + speck * 54.0, 176.0 + speck * 52.0, 172.0 + speck * 48.0
-                spec_pow, spec_str = 16.0, 0.18
+                # Crisp dark obsidian bevel edge for sharp contrast on bright ice
+                base_r, base_g, base_b = 42.0, 48.0, 54.0
+                spec_pow, spec_str = 28.0, 0.25
+            elif dist >= 0.775:
+                # Bright honed granite striking band
+                base_r = 188.0 + speck * 58.0 + mica * 26.0
+                base_g = 186.0 + speck * 54.0 + mica * 26.0
+                base_b = 182.0 + speck * 50.0 + mica * 24.0
+                spec_pow, spec_str = 22.0, 0.24
+            elif 0.575 <= dist <= 0.615:
+                # Signature subtle Kintsugi gilded brass collar inlay framing the team cap
+                base_r, base_g, base_b = 224.0, 184.0, 92.0
+                spec_pow, spec_str = 48.0, 0.75
             else:
-                # Polished granite body
-                base_r, base_g, base_b = 114.0 + speck * 46.0, 118.0 + speck * 44.0, 122.0 + speck * 42.0
-                spec_pow, spec_str = 42.0, 0.52
+                # High-gloss polished dark slate-granite shoulder
+                base_r = 104.0 + speck * 48.0 + mica * 22.0
+                base_g = 110.0 + speck * 46.0 + mica * 22.0
+                base_b = 116.0 + speck * 44.0 + mica * 20.0
+                spec_pow, spec_str = 56.0, 0.78
 
-            # Subtle AO ring around the colored cap border (radius ~0.58)
-            cap_ao = 1.0 - 0.34 * math.exp(-(((dist - 0.58) / 0.055) ** 2))
-            # Subtle ring highlight at striking band transition (radius ~0.78)
-            band_lip = 1.0 + 0.10 * math.exp(-(((dist - 0.78) / 0.025) ** 2))
+            cap_ao = 1.0 - 0.36 * math.exp(-(((dist - 0.56) / 0.045) ** 2))
+            band_lip = 1.0 + 0.14 * math.exp(-(((dist - 0.775) / 0.022) ** 2))
 
-            diffuse = (0.42 + 0.68 * ndotl) * cap_ao * band_lip
+            diffuse = (0.38 + 0.74 * ndotl) * cap_ao * band_lip
             spec = (ndoth ** spec_pow) * spec_str * 255.0
 
-            # Subtle cool rim bounce on bottom-right
-            rim_bounce = max(0.0, (dx * 0.6 + dy * 0.6)) * smoothstep(0.65, 0.96, dist) * 26.0
+            # Cool cyan-white reflected ice bounce light on bottom-right flank
+            rim_bounce = max(0.0, (dx * 0.62 + dy * 0.62)) * smoothstep(0.62, 0.95, dist) * 38.0
 
-            rr = base_r * diffuse + spec + rim_bounce * 0.75
-            gg = base_g * diffuse + spec + rim_bounce * 0.92
-            bb = base_b * diffuse + spec + rim_bounce * 1.05
+            rr = base_r * diffuse + spec + rim_bounce * 0.72
+            gg = base_g * diffuse + spec + rim_bounce * 0.94
+            bb = base_b * diffuse + spec + rim_bounce * 1.08
             px[x, y] = (clamp(rr), clamp(gg), clamp(bb), alpha)
 
     out_img = img.resize((128, 128), Image.Resampling.LANCZOS)
@@ -309,15 +367,14 @@ def bake_stone_base() -> Path:
 
 def bake_handle(name: str, cap_rgb: tuple[int, int, int], rim_rgb: tuple[int, int, int], hi_rgb: tuple[int, int, int]) -> Path:
     """
-    256x256 supersampled rotatable colored cap (~56% diameter) + gooseneck handle -> 128x128 PNG.
+    256x256 supersampled Japanese lacquer cap (~56% stone diameter) + sculpted gooseneck handle -> 128x128 PNG.
     """
     S = 256
     cx = cy = (S - 1) / 2.0
-    cap_r = 114.0 * 0.565  # ~56.5% of stone diameter -> ultra legible at 768x480!
+    cap_r = 114.0 * 0.56
     img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
     px = img.load()
 
-    # Soft axial shading (kept mostly symmetric + gentle sheen so rotation looks natural)
     cr, cg, cb = cap_rgb
     rr, rg, rb = rim_rgb
     hr, hg, hb = hi_rgb
@@ -335,42 +392,36 @@ def bake_handle(name: str, cap_rgb: tuple[int, int, int], rim_rgb: tuple[int, in
                 if alpha <= 0:
                     continue
 
-            if dist > 0.87:
-                # Crisp dark outline rim around colored cap
-                t = smoothstep(0.87, 0.94, dist)
+            if dist > 0.875:
+                t = smoothstep(0.875, 0.945, dist)
                 r = cr * (1.0 - t) + rr * t
                 g = cg * (1.0 - t) + rg * t
                 b = cb * (1.0 - t) + rb * t
             else:
-                # Domed high-saturation team color cap
-                dome = math.sqrt(max(0.05, 1.0 - dist * dist * 0.65))
-                sheen = max(0.0, (1.0 - dist * 1.15)) ** 2 * 0.28
-                # Subtle inner concentric groove
-                groove = 1.0 - 0.14 * math.exp(-(((dist - 0.72) / 0.055) ** 2))
-                r = (cr * (0.76 + 0.30 * dome) + (hr - cr) * sheen) * groove
-                g = (cg * (0.76 + 0.30 * dome) + (hg - cg) * sheen) * groove
-                b = (cb * (0.76 + 0.30 * dome) + (hb - cb) * sheen) * groove
+                dome = math.sqrt(max(0.05, 1.0 - dist * dist * 0.68))
+                gloss = max(0.0, (1.0 - dist * 1.12)) ** 2.4 * 0.40
+                groove = 1.0 - 0.16 * math.exp(-(((dist - 0.72) / 0.05) ** 2))
+                r = (cr * (0.72 + 0.34 * dome) + (hr - cr) * gloss) * groove
+                g = (cg * (0.72 + 0.34 * dome) + (hg - cg) * gloss) * groove
+                b = (cb * (0.72 + 0.34 * dome) + (hb - cb) * gloss) * groove
             px[x, y] = (clamp(r), clamp(g), clamp(b), alpha)
 
-    # Draw gooseneck handle pointing right (+X) in local coordinates so spin angle is unmistakably readable
     handle_layer = Image.new("RGBA", (S, S), (0, 0, 0, 0))
     hd = ImageDraw.Draw(handle_layer)
-    # Shadow under handle grip
-    hd.rounded_rectangle((cx - 16, cy - 13 + 6, cx + 66, cy + 13 + 6), radius=12, fill=(10, 12, 16, 130))
-    handle_layer = handle_layer.filter(ImageFilter.GaussianBlur(radius=3.5))
+    hd.rounded_rectangle((cx - 16, cy - 13 + 7, cx + 68, cy + 13 + 7), radius=12, fill=(8, 10, 14, 145))
+    handle_layer = handle_layer.filter(ImageFilter.GaussianBlur(radius=3.8))
 
     hd2 = ImageDraw.Draw(handle_layer)
-    # Center bolt ring
-    hd2.ellipse((cx - 21, cy - 21, cx + 21, cy + 21), fill=(*rim_rgb, 255))
-    hd2.ellipse((cx - 16, cy - 16, cx + 16, cy + 16), fill=(235, 228, 214, 255))
-    hd2.ellipse((cx - 9, cy - 9, cx + 9, cy + 9), fill=(*cap_rgb, 255))
-    # Gooseneck bar extending from center to +x (with dark edge + bright top highlight)
-    hd2.rounded_rectangle((cx - 12, cy - 12, cx + 64, cy + 12), radius=11, fill=(*rim_rgb, 255))
-    hd2.rounded_rectangle((cx - 8, cy - 8.5, cx + 60, cy + 8.5), radius=8, fill=(*cap_rgb, 255))
-    # Top ivory-gold glossy ridge on the handle grip for high contrast rotation tracking
-    hd2.rounded_rectangle((cx + 2, cy - 4, cx + 52, cy + 1), radius=2, fill=(255, 248, 232, 225))
-    # Tip cap dot
-    hd2.ellipse((cx + 49, cy - 5, cx + 59, cy + 5), fill=(255, 244, 214, 235))
+    # Gold-trimmed center bolt
+    hd2.ellipse((cx - 22, cy - 22, cx + 22, cy + 22), fill=(*rim_rgb, 255))
+    hd2.ellipse((cx - 17, cy - 17, cx + 17, cy + 17), fill=(242, 206, 118, 255))
+    hd2.ellipse((cx - 10, cy - 10, cx + 10, cy + 10), fill=(*cap_rgb, 255))
+    # Sculpted gooseneck grip
+    hd2.rounded_rectangle((cx - 12, cy - 13, cx + 66, cy + 13), radius=12, fill=(*rim_rgb, 255))
+    hd2.rounded_rectangle((cx - 8, cy - 9, cx + 62, cy + 9), radius=8, fill=(*cap_rgb, 255))
+    # High-gloss ivory-gold spine highlight
+    hd2.rounded_rectangle((cx + 2, cy - 4.5, cx + 54, cy + 0.5), radius=2, fill=(255, 250, 236, 240))
+    hd2.ellipse((cx + 50, cy - 5.5, cx + 61, cy + 5.5), fill=(255, 245, 212, 245))
 
     composed = Image.alpha_composite(img, handle_layer)
     out_img = composed.resize((128, 128), Image.Resampling.LANCZOS)
@@ -399,8 +450,8 @@ def write_layout_json() -> Path:
             "plaqueHeight": 88,
             "bottomBarY": 752,
             "houseCam": {"x": 1060, "y": 546, "width": 182, "height": 178},
-            "deliveryCard": {"x": 42, "y": 608, "width": 244, "height": 114},
-            "seamLegend": {"x": 1062, "y": 118, "width": 180, "height": 58},
+            "deliveryCard": {"x": 42, "y": 608, "width": 268, "height": 114},
+            "seamLegend": {"x": 1020, "y": 118, "width": 222, "height": 58},
         },
     }
     out = ASSETS_DIR / "layout.json"
@@ -415,8 +466,8 @@ def main() -> None:
         bake_rink_frame(),
         bake_stone_shadow(),
         bake_stone_base(),
-        bake_handle("vermilion", (217, 56, 41), (104, 20, 14), (255, 134, 114)),
-        bake_handle("indigo", (30, 78, 140), (13, 35, 68), (112, 168, 240)),
+        bake_handle("vermilion", (222, 54, 38), (96, 16, 10), (255, 148, 128)),
+        bake_handle("indigo", (28, 82, 152), (10, 30, 62), (124, 184, 252)),
         write_layout_json(),
     ]
     total = 0

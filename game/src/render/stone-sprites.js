@@ -1,38 +1,43 @@
-// Renders curling stones with fixed directional shadow + fixed top-lit granite base + rotating colored handle.
-// Never rotates lighting or shadow when the stone spins.
+// Renders curling stones with fixed directional shadow, glossy ice reflection, fixed top-lit granite base,
+// rotating colored lacquer handle, dynamic collision wakes, and brass measuring caliper rings.
 
 import { SHEET_LAYOUT, TEAM_META, TEAMS, worldToCanvasX, worldToCanvasY } from '../sheet-geometry.js';
 import { evaluateHouseStanding } from '../rules/end-scoring-closest-stones.js';
 import { MATCH_PHASES } from '../rules/match-ends.js';
 
 export function drawSingleStone(ctx, assets, cx, cy, radiusPx, team, angle, options = {}) {
-  const spriteSize = radiusPx * 2.24;
+  const spriteSize = radiusPx * 2.26;
   const half = spriteSize * 0.5;
 
-  // 1. Fixed directional contact shadow (unrotated)
+  // 1. Fixed directional contact shadow (never rotated)
   if (!options.skipShadow) {
     if (assets.stoneShadow) {
       ctx.drawImage(assets.stoneShadow, cx - half, cy - half, spriteSize, spriteSize);
     } else {
       ctx.beginPath();
       ctx.arc(cx + 3, cy + 4, radiusPx, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(18, 28, 34, 0.34)';
+      ctx.fillStyle = 'rgba(18, 28, 34, 0.36)';
       ctx.fill();
     }
   }
 
-  // Optional golden fast-lane aura when gliding on a Kintsugi seam
+  // Radiant golden fast-lane aura when riding a Kintsugi seam
   if (options.onSeam) {
     ctx.save();
     ctx.beginPath();
-    ctx.arc(cx, cy, radiusPx + 4.5, 0, Math.PI * 2);
-    ctx.strokeStyle = 'rgba(244, 198, 66, 0.92)';
-    ctx.lineWidth = 3;
+    ctx.arc(cx, cy, radiusPx + 5.5, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(255, 212, 68, 0.96)';
+    ctx.lineWidth = 3.5;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx, cy, radiusPx + 10, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(255, 224, 110, 0.42)';
+    ctx.lineWidth = 2.5;
     ctx.stroke();
     ctx.restore();
   }
 
-  // 2. Fixed-lighting granite base (unrotated)
+  // 2. Fixed-lighting granite base (never rotated)
   if (assets.stoneBase) {
     ctx.drawImage(assets.stoneBase, cx - half, cy - half, spriteSize, spriteSize);
   } else {
@@ -45,7 +50,7 @@ export function drawSingleStone(ctx, assets, cx, cy, radiusPx, team, angle, opti
     ctx.stroke();
   }
 
-  // 3. Rotating high-saturation colored cap + gooseneck handle
+  // 3. Rotating high-saturation lacquer cap + sculpted gooseneck handle
   const handleImg = team === TEAMS.VERMILION ? assets.handleVermilion : assets.handleIndigo;
   ctx.save();
   ctx.translate(cx, cy);
@@ -76,23 +81,37 @@ export function drawAllStones(ctx, assets, state, previewStone = null) {
   ctx.rect(SHEET_LAYOUT.iceX, SHEET_LAYOUT.iceY, SHEET_LAYOUT.iceWidth, SHEET_LAYOUT.iceHeight);
   ctx.clip();
 
-  // Draw motion trails behind fast moving stones (especially vivid on takeout collisions)
+  // Dynamic motion trails & velocity wakes behind fast-moving stones (vivid during take-out collisions)
   for (let i = 0; i < activeStones.length; i += 1) {
     const s = activeStones[i];
     const spd = Math.hypot(s.vx, s.vy);
     if (spd < 0.25 || !s.trail || s.trail.length < 2) continue;
     const isAct = s.id === state.activeStoneId;
-    if (isAct && state.brushTrail.length > 3) continue; // swept stone already shows bright frost brush trail
+    if (isAct && state.brushTrail.length > 3) continue;
+
     ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(worldToCanvasX(s.trail[0].x), worldToCanvasY(s.trail[0].y));
-    for (let k = 1; k < s.trail.length; k += 1) {
-      ctx.lineTo(worldToCanvasX(s.trail[k].x), worldToCanvasY(s.trail[k].y));
-    }
-    ctx.strokeStyle = s.team === TEAMS.VERMILION ? 'rgba(217, 56, 41, 0.34)' : 'rgba(30, 78, 140, 0.34)';
-    ctx.lineWidth = 6;
     ctx.lineCap = 'round';
-    ctx.stroke();
+    ctx.lineJoin = 'round';
+    const n = s.trail.length;
+    const startIdx = Math.max(1, n - 24);
+    for (let k = startIdx; k < n; k += 1) {
+      const t = (k - startIdx + 1) / (n - startIdx);
+      const a = s.trail[k - 1];
+      const b = s.trail[k];
+      ctx.beginPath();
+      ctx.moveTo(worldToCanvasX(a.x), worldToCanvasY(a.y));
+      ctx.lineTo(worldToCanvasX(b.x), worldToCanvasY(b.y));
+      ctx.strokeStyle =
+        s.team === TEAMS.VERMILION
+          ? `rgba(222, 62, 46, ${0.08 + 0.42 * t})`
+          : `rgba(38, 102, 186, ${0.08 + 0.42 * t})`;
+      ctx.lineWidth = 4 + 14 * t;
+      ctx.stroke();
+
+      ctx.strokeStyle = `rgba(255, 255, 255, ${0.06 + 0.42 * t})`;
+      ctx.lineWidth = 1.5 + 4.5 * t;
+      ctx.stroke();
+    }
     ctx.restore();
   }
 
@@ -101,7 +120,9 @@ export function drawAllStones(ctx, assets, state, previewStone = null) {
     const s = activeStones[i];
     const cx = worldToCanvasX(s.x);
     const cy = worldToCanvasY(s.y);
-    drawSingleStone(ctx, assets, cx, cy, radiusPx, s.team, s.angle, { onSeam: s.onSeam && Math.hypot(s.vx, s.vy) > 0.15 });
+    drawSingleStone(ctx, assets, cx, cy, radiusPx, s.team, s.angle, {
+      onSeam: (s.onSeam || (s.goldCharge ?? 0) > 0.25) && Math.hypot(s.vx, s.vy) > 0.15,
+    });
   }
 
   // Draw stone waiting in the hack during AIM phase
@@ -118,12 +139,13 @@ export function drawAllStones(ctx, assets, state, previewStone = null) {
     );
   }
 
-  // Draw measuring rank rings & #1/#2 badges when scoring or match over
+  // Brass measuring caliper rings & #1/#2 badges on End Summary / Match Over
   if (state.phase === MATCH_PHASES.END_SUMMARY || state.phase === MATCH_PHASES.MATCH_OVER) {
     const standing = evaluateHouseStanding(state.stones);
     const teeX = worldToCanvasX(SHEET_LAYOUT.teeX);
     const teeY = worldToCanvasY(0);
     const topCount = Math.min(2, standing.rankedStones.length);
+
     for (let i = 0; i < topCount; i += 1) {
       const entry = standing.rankedStones[i];
       const distPx = entry.distance * SHEET_LAYOUT.pxPerMeter;
@@ -131,29 +153,46 @@ export function drawAllStones(ctx, assets, state, previewStone = null) {
       const sy = worldToCanvasY(entry.stone.y);
       const isCounting = i < standing.points;
 
-      // Crisp caliper circle from tee center to stone center
       ctx.save();
-      ctx.setLineDash([6, 5]);
+      // Measuring radius arm line from tee button to #1 stone
+      if (i === 0) {
+        ctx.strokeStyle = 'rgba(242, 194, 48, 0.90)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(teeX, teeY);
+        ctx.lineTo(sx, sy);
+        ctx.stroke();
+
+        // Winning stone golden highlight ring
+        ctx.beginPath();
+        ctx.arc(sx, sy, radiusPx + 5, 0, Math.PI * 2);
+        ctx.strokeStyle = '#F6CA48';
+        ctx.lineWidth = 3.2;
+        ctx.stroke();
+      }
+
+      // Crisp caliper circle
+      ctx.setLineDash([7, 5]);
       ctx.beginPath();
       ctx.arc(teeX, teeY, distPx, 0, Math.PI * 2);
-      ctx.strokeStyle = isCounting ? 'rgba(226, 174, 42, 0.92)' : 'rgba(66, 86, 94, 0.60)';
-      ctx.lineWidth = isCounting ? 2.4 : 1.6;
+      ctx.strokeStyle = isCounting ? 'rgba(232, 178, 36, 0.94)' : 'rgba(54, 78, 88, 0.68)';
+      ctx.lineWidth = isCounting ? 2.6 : 1.8;
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // Rank pill (#1, #2)
-      const bx = sx + radiusPx + 14;
-      const by = sy - radiusPx * 0.7;
+      // High-contrast rank badge (#1, #2)
+      const bx = sx + radiusPx + 18;
+      const by = sy - radiusPx * 0.65;
       ctx.beginPath();
-      ctx.roundRect(bx - 16, by - 12, 32, 24, 6);
-      ctx.fillStyle = isCounting ? '#1B1614' : '#3C4B50';
+      ctx.roundRect(bx - 18, by - 13, 36, 26, 7);
+      ctx.fillStyle = isCounting ? '#19130F' : '#31424A';
       ctx.fill();
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = isCounting ? '#F2C649' : '#B8C8CC';
+      ctx.lineWidth = 2.2;
+      ctx.strokeStyle = isCounting ? '#F5C948' : '#C2D4DA';
       ctx.stroke();
 
-      ctx.font = '800 13px "Segoe UI", system-ui, sans-serif';
-      ctx.fillStyle = isCounting ? '#FFF2BD' : '#F2F7F8';
+      ctx.font = '900 13.5px "Segoe UI", system-ui, sans-serif';
+      ctx.fillStyle = isCounting ? '#FFF3BD' : '#F4F9FA';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(`#${i + 1}`, bx, by + 0.5);

@@ -38,13 +38,13 @@
     "deliveryCard": {
       "x": 42,
       "y": 608,
-      "width": 244,
+      "width": 268,
       "height": 114
     },
     "seamLegend": {
-      "x": 1062,
+      "x": 1020,
       "y": 118,
-      "width": 180,
+      "width": 222,
       "height": 58
     }
   }
