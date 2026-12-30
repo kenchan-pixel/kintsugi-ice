@@ -2,6 +2,7 @@
 
 import { canvasToWorld, SHEET_LAYOUT } from '../sheet-geometry.js';
 import { MATCH_PHASES } from '../rules/match-ends.js';
+import { SHOT_CALL_PRESETS } from '../rules/shot-call-weights.js';
 
 export function attachDeliveryControls(canvas, getState, actions) {
   const keys = new Set();
@@ -83,7 +84,15 @@ export function attachDeliveryControls(canvas, getState, actions) {
     } else if (ev.code === 'KeyR' && state.phase === MATCH_PHASES.AIM && actions.isHumanTurn()) {
       state.aim.offsetY = 0;
       state.aim.angleRad = -0.055;
-      state.aim.weight = 0.56;
+      state.aim.weight = 0.45;
+    } else if (/^Digit[1-5]$/.test(ev.code) && state.phase === MATCH_PHASES.AIM && actions.isHumanTurn()) {
+      const preset = SHOT_CALL_PRESETS[Number(ev.code.slice(5)) - 1];
+      if (preset) {
+        state.aim.offsetY = preset.offsetY;
+        state.aim.angleRad = preset.angleRad;
+        state.aim.weight = preset.weight;
+        state.aim.spinDir = preset.spinDir;
+      }
     }
   });
 

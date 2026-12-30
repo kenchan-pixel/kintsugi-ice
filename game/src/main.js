@@ -15,7 +15,7 @@ import { drawHouseAndLines, drawIceBackdrop, drawRinkFrame } from './render/shee
 import { drawGoldSeams, drawSeamSparksAndCallouts } from './render/gold-seam-render.js';
 import { drawBrushTrailAndBroom } from './render/brush-trail.js';
 import { drawAimAndGhostTrajectory } from './render/aim-prediction-line.js';
-import { drawAllStones } from './render/stone-sprites.js';
+import { drawAllStones, drawReserveStoneRack } from './render/stone-sprites.js';
 import { drawPlaqueScoreboard, SCOREBOARD_BUTTONS } from './render/plaque-scoreboard.js';
 import { drawHouseCamInset } from './render/house-cam-inset.js';
 import {
@@ -60,8 +60,9 @@ function hitRect(px, py, rect) {
 function startNewMatch(options = {}) {
   frozenShotView = false;
   state = createMatchState({
-    totalEnds: options.totalEnds ?? 6,
+    totalEnds: options.totalEnds ?? 8,
     mode: options.mode ?? 'ai',
+    rivalSkipId: options.rivalSkipId ?? 'kenji',
     humanTeam: TEAMS.INDIGO,
     initialHammer: TEAMS.INDIGO,
   });
@@ -132,10 +133,10 @@ const deliveryControls = attachDeliveryControls(canvas, () => state, {
 });
 
 function wireMenuButtons() {
-  document.getElementById('btn-play-ai-6')?.addEventListener('click', () => startNewMatch({ totalEnds: 6, mode: 'ai' }));
-  document.getElementById('btn-play-ai-4')?.addEventListener('click', () => startNewMatch({ totalEnds: 4, mode: 'ai' }));
-  document.getElementById('btn-play-2p-6')?.addEventListener('click', () => startNewMatch({ totalEnds: 6, mode: '2p' }));
-  document.getElementById('btn-play-ai-8')?.addEventListener('click', () => startNewMatch({ totalEnds: 8, mode: 'ai' }));
+  document.getElementById('btn-play-ai-8')?.addEventListener('click', () => startNewMatch({ totalEnds: 8, mode: 'ai', rivalSkipId: 'kenji' }));
+  document.getElementById('btn-play-ai-6')?.addEventListener('click', () => startNewMatch({ totalEnds: 6, mode: 'ai', rivalSkipId: 'hana' }));
+  document.getElementById('btn-play-ai-4')?.addEventListener('click', () => startNewMatch({ totalEnds: 4, mode: 'ai', rivalSkipId: 'sora' }));
+  document.getElementById('btn-play-2p-6')?.addEventListener('click', () => startNewMatch({ totalEnds: 8, mode: '2p' }));
   document.getElementById('btn-ex-cover')?.addEventListener('click', () => startExhibition('cover', 7, false));
   document.getElementById('btn-ex-aim')?.addEventListener('click', () => startExhibition('aim', 7, false));
   document.getElementById('btn-ex-takeout')?.addEventListener('click', () => startExhibition('takeout', 7, false));
@@ -209,7 +210,7 @@ function renderFrame() {
   drawAimAndGhostTrajectory(ctx, state, isHumanTurn());
   drawBrushTrailAndBroom(ctx, state);
 
-  // Layer 5: Stones (fixed shadow -> fixed top-lit granite base -> rotating colored handle)
+  // Layer 5: Stones (fixed shadow -> fixed top-lit granite base -> rotating colored handle) + reserve rack
   const previewStone =
     state.phase === MATCH_PHASES.AIM
       ? {
@@ -219,6 +220,7 @@ function renderFrame() {
           angle: state.aim.spinDir > 0 ? -0.55 : 0.55,
         }
       : null;
+  drawReserveStoneRack(ctx, assets, state);
   drawAllStones(ctx, assets, state, previewStone);
 
   // Layer 6: Gold impact sparks & "+ NEW SEAM" in-world callout
@@ -260,8 +262,8 @@ async function boot() {
   if (shot) {
     startExhibition(shot, seed, true);
   } else {
-    // Open straight into a live playable 6-end match vs AI (Indigo holds hammer, Vermilion opens first)
-    startNewMatch({ totalEnds: 6, mode: 'ai' });
+    // Open straight into an authentic 8-end, 16-stone championship match vs AI Skip Kenji Sato
+    startNewMatch({ totalEnds: 8, mode: 'ai', rivalSkipId: 'kenji' });
   }
 
   renderFrame();

@@ -3,6 +3,8 @@
 
 import { SHEET_LAYOUT, TEAM_META, TEAMS } from '../sheet-geometry.js';
 import { classifyShotCall, getThrowingTeam, MATCH_PHASES } from '../rules/match-ends.js';
+import { weightToCurlingZone } from '../rules/shot-call-weights.js';
+import { getRivalSkipById } from '../ai/rival-skips.js';
 
 export const SUMMARY_BUTTON_RECT = Object.freeze({
   x: 78,
@@ -84,12 +86,12 @@ export function drawDeliveryCard(ctx, state) {
   ctx.font = '800 10.5px "Segoe UI", system-ui, sans-serif';
   ctx.fillStyle = '#D9CBAE';
   ctx.textAlign = 'left';
-  ctx.fillText(isSliding ? 'WEIGHT · SWEEP POWER' : 'WEIGHT GAUGE', barX, barY - 10);
+  ctx.fillText(isSliding ? 'WEIGHT · SWEEP POWER' : 'CURLING WEIGHT (1–10)', barX, barY - 10);
 
   ctx.textAlign = 'right';
-  const pct = Math.round(state.aim.weight * 100);
+  const wtZone = weightToCurlingZone(state.aim.weight).toFixed(1);
   ctx.fillStyle = '#FFF7E6';
-  ctx.fillText(`${pct}%`, barX + barW, barY - 10);
+  ctx.fillText(`WT ${wtZone}`, barX + barW, barY - 10);
 
   // Track background
   ctx.beginPath();
@@ -141,7 +143,7 @@ export function drawDeliveryCard(ctx, state) {
     ctx.fillStyle = state.isSweeping ? '#EBFBFF' : '#BFD4DC';
     ctx.textAlign = 'center';
     ctx.fillText(
-      state.isSweeping ? 'SWEEPING · -17% FRIC · -35% CURL' : 'HOLD SPACE OR CLICK TO SWEEP',
+      state.isSweeping ? 'SWEEPING · -18% FRIC · -44% CURL' : 'HOLD SPACE OR CLICK TO SWEEP',
       barX + barW * 0.5,
       sy + 21,
     );
@@ -149,11 +151,11 @@ export function drawDeliveryCard(ctx, state) {
     ctx.font = '800 10px "Segoe UI", system-ui, sans-serif';
     ctx.fillStyle = '#C2B49C';
     ctx.textAlign = 'left';
-    ctx.fillText('GUARD', barX + 2, barY + 28);
+    ctx.fillText('2 GUARD', barX + 2, barY + 28);
     ctx.textAlign = 'center';
-    ctx.fillText('DRAW', barX + barW * 0.52, barY + 28);
+    ctx.fillText('6 DRAW', barX + barW * 0.50, barY + 28);
     ctx.textAlign = 'right';
-    ctx.fillText('TAKEOUT', barX + barW - 2, barY + 28);
+    ctx.fillText('10 PEEL', barX + barW - 2, barY + 28);
 
     ctx.fillStyle = accent;
     ctx.beginPath();
@@ -250,9 +252,10 @@ export function drawBottomControlStrip(ctx, state, isHumanTurn) {
   } else if (state.phase === MATCH_PHASES.SLIDING) {
     status = 'SLIDING · HOLD [SPACE] OR [LEFT MOUSE] TO SWEEP & STRAIGHTEN LINE';
   } else if (!isHumanTurn) {
-    status = 'AI SKIP PLANNING SHOT…';
+    const skip = getRivalSkipById(state.rivalSkipId);
+    status = `AI SKIP (${skip.name} · ${skip.style}) PLANNING SHOT…`;
   } else {
-    status = 'AIM: MOUSE / [↑↓] · WEIGHT: WHEEL / [W/S] · SPIN: [Q/E] OR RIGHT-CLICK · DELIVER: [CLICK / SPACE / ENTER]';
+    status = 'AIM: MOUSE / [↑↓] · WEIGHT: WHEEL / [W/S] · SPIN: [Q/E] · SHOT CALL: [1–5] · SWEEP: HOLD [SPACE / CLICK]';
   }
 
   ctx.fillStyle = '#ECDFC3';

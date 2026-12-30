@@ -1,9 +1,9 @@
 // Sweeping melts pebble crests ahead of the running band, cutting friction (~17%) and curl (~35%) simultaneously.
 
 export const SWEEP_MODIFIERS = Object.freeze({
-  frictionMultiplier: 0.83,
-  curlMultiplier: 0.65,
-  staminaDrainPerSec: 0.24,
+  frictionMultiplier: 0.82,
+  curlMultiplier: 0.56,
+  staminaDrainPerSec: 0.22,
   staminaRecoverPerSec: 0.34,
   minSweepSpeed: 0.14,
   trailSampleSpacing: 0.055,

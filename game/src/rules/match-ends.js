@@ -11,6 +11,7 @@ import { ageSeamsForNextEnd, maybeCrackGoldSeam } from '../physics/takeout-crack
 import { evaluateHouseStanding } from './end-scoring-closest-stones.js';
 import { deliveryOrderForEnd, determineNextHammer } from './hammer-to-scoreless-team.js';
 import { captureFreeGuardSnapshot, enforceFreeGuardZone } from './free-guard-zone.js';
+import { classifyCurlingShotCall } from './shot-call-weights.js';
 
 export const MATCH_PHASES = Object.freeze({
   AIM: 'aim',
@@ -19,16 +20,17 @@ export const MATCH_PHASES = Object.freeze({
   MATCH_OVER: 'match_over',
 });
 
-export const STONES_PER_TEAM = 5;
+export const STONES_PER_TEAM = 8;
 
 export function createMatchState(options = {}) {
-  const totalEnds = options.totalEnds ?? 6;
+  const totalEnds = options.totalEnds ?? 8;
   const stonesPerTeam = options.stonesPerTeam ?? STONES_PER_TEAM;
   const initialHammer = options.initialHammer ?? TEAMS.INDIGO;
   const mode = options.mode ?? 'ai'; // 'ai' | '2p'
 
   const state = {
     mode,
+    rivalSkipId: options.rivalSkipId ?? 'kenji',
     humanTeam: options.humanTeam ?? TEAMS.INDIGO,
     totalEnds,
     stonesPerTeam,
@@ -60,11 +62,11 @@ export function createMatchState(options = {}) {
     aim: {
       offsetY: 0,
       angleRad: -0.055,
-      weight: 0.56, // 0..1 normalized weight slider
+      weight: 0.45, // 0..1 normalized weight slider
       spinDir: 1, // +1 In-Turn, -1 Out-Turn
     },
     lastShotCall: 'DRAW',
-    lastWeightLabel: 'TEE WEIGHT',
+    lastWeightLabel: '5.1',
     winner: null,
     nextStoneUid: 1,
     matchTimeSec: 0,
@@ -74,15 +76,13 @@ export function createMatchState(options = {}) {
 
 export function weightToInitialSpeed(weight) {
   const w = Math.max(0.05, Math.min(1.0, weight));
-  // 0.20 -> ~1.60 m/s (front guard), 0.50 -> ~2.21 m/s (tee draw), 0.94 -> ~3.54 m/s (heavy takeout)
+  // 0.24 -> ~1.67 m/s (front guard), 0.45 -> ~2.09 m/s (tee draw), 0.94 -> ~3.54 m/s (heavy peel)
   return 1.32 + w * 1.12 + w * w * 1.32;
 }
 
 export function classifyShotCall(weight) {
-  if (weight < 0.38) return { call: 'GUARD', label: 'GUARD' };
-  if (weight < 0.68) return { call: 'DRAW', label: 'DRAW' };
-  if (weight < 0.85) return { call: 'HIT & ROLL', label: 'CONTROL' };
-  return { call: 'TAKEOUT · HEAVY', label: 'HEAVY' };
+  const info = classifyCurlingShotCall(weight);
+  return { call: info.call, label: info.zone, tier: info.tier };
 }
 
 export function getThrowingTeam(state) {

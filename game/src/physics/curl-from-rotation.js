@@ -2,8 +2,8 @@
 // Lateral curl intensifies as the stone decelerates toward its stopping point, matching real granite-on-pebble ice.
 
 export const CURL_PHYSICS_PARAMS = Object.freeze({
-  baseCurlAccel: 0.108,
-  slowBoostFactor: 0.96,
+  baseCurlAccel: 0.132,
+  slowBoostFactor: 1.02,
   slowSpeedRef: 1.15,
   minCurlSpeed: 0.04,
   handleVisualSpinRate: 2.35,
