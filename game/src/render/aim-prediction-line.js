@@ -13,7 +13,17 @@ export function drawAimAndGhostTrajectory(ctx, state, isHumanTurn) {
   if (state.phase === MATCH_PHASES.AIM && isHumanTurn) {
     const { offsetY, angleRad, weight, spinDir } = state.aim;
     const path = simulateUnsweptTrajectory(state.seams, offsetY, angleRad, weight, spinDir, 1050, state.currentEnd);
+    const touchesSeam = path.some((p) => p.onSeam);
     drawSkipBroomTarget(ctx, offsetY, angleRad);
+    if (touchesSeam) {
+      const noSeamPath = simulateUnsweptTrajectory([], offsetY, angleRad, weight, spinDir, 1050, state.currentEnd);
+      const a = path[path.length - 1];
+      const b = noSeamPath[noSeamPath.length - 1];
+      const sepMeters = Math.hypot(a.x - b.x, a.y - b.y);
+      if (sepMeters >= 0.28) {
+        drawNoSeamComparisonArc(ctx, noSeamPath, path, sepMeters);
+      }
+    }
     drawPathSegments(ctx, path, false, false);
     drawTopDownThrower(ctx, SHEET_LAYOUT.deliveryX, offsetY, angleRad, getThrowingTeam(state));
     return;
@@ -60,6 +70,73 @@ export function simulateSweptForwardProjection(stone, seams, sweepEnergy, sweepM
     if (!moving) break;
   }
   return pts;
+}
+
+function drawNoSeamComparisonArc(ctx, noSeamPath, seamPath, sepMeters) {
+  if (!noSeamPath || noSeamPath.length < 4) return;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(SHEET_LAYOUT.iceX, SHEET_LAYOUT.iceY, SHEET_LAYOUT.iceWidth, SHEET_LAYOUT.iceHeight);
+  ctx.clip();
+
+  // Baseline NO-SEAM path (proves physically how much extra carry & straightening the Kintsugi seam creates)
+  ctx.lineCap = 'round';
+  ctx.setLineDash([7, 7]);
+  ctx.strokeStyle = 'rgba(42, 64, 78, 0.72)';
+  ctx.lineWidth = 2.8;
+  ctx.beginPath();
+  ctx.moveTo(worldToCanvasX(noSeamPath[0].x), worldToCanvasY(noSeamPath[0].y));
+  for (let i = 1; i < noSeamPath.length; i += 1) {
+    ctx.lineTo(worldToCanvasX(noSeamPath[i].x), worldToCanvasY(noSeamPath[i].y));
+  }
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  const end = noSeamPath[noSeamPath.length - 1];
+  const ex = worldToCanvasX(end.x);
+  const ey = worldToCanvasY(end.y);
+  const r = SHEET_LAYOUT.stoneRadius * SHEET_LAYOUT.pxPerMeter;
+
+  ctx.beginPath();
+  ctx.arc(ex, ey, r, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(38, 60, 74, 0.14)';
+  ctx.fill();
+  ctx.setLineDash([4, 4]);
+  ctx.strokeStyle = 'rgba(34, 58, 72, 0.85)';
+  ctx.lineWidth = 2.4;
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Crisp NO SEAM pill directly above the short/wide baseline rock
+  ctx.beginPath();
+  ctx.roundRect(ex - 42, ey - r - 24, 84, 19, 5);
+  ctx.fillStyle = 'rgba(24, 34, 42, 0.86)';
+  ctx.fill();
+  ctx.font = '800 10.5px "Segoe UI", system-ui, sans-serif';
+  ctx.fillStyle = '#E6F0F5';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('NO SEAM', ex, ey - r - 14);
+
+  // Bold diegetic KINTSUGI BOOST callout above the golden fast-lane segment (readable even at 250px thumbnail!)
+  const seamMid = seamPath.find((p, idx) => p.onSeam && idx > 8) || seamPath[Math.floor(seamPath.length * 0.5)];
+  const sx = worldToCanvasX(seamMid.x) + 18;
+  const sy = worldToCanvasY(seamMid.y) - 34;
+  const cmBoost = Math.round(sepMeters * 100);
+  const label = `✦ GOLD SEAM +${cmBoost}cm`;
+  const pillW = 148;
+  ctx.beginPath();
+  ctx.roundRect(sx - pillW * 0.5, sy - 13, pillW, 25, 7);
+  ctx.fillStyle = 'rgba(24, 16, 8, 0.92)';
+  ctx.fill();
+  ctx.strokeStyle = '#FFD24C';
+  ctx.lineWidth = 1.8;
+  ctx.stroke();
+  ctx.font = '900 11.5px "Segoe UI", system-ui, sans-serif';
+  ctx.fillStyle = '#FFE488';
+  ctx.fillText(label, sx, sy);
+
+  ctx.restore();
 }
 
 function drawSkipBroomTarget(ctx, offsetY, angleRad) {

@@ -1,12 +1,13 @@
-// Kintsugi Seam Fast Lanes: stones gliding over repaired gold cracks experience -15% friction,
-// -30% curl, and gentle alignment guidance when entering at shallow angles.
+// Kintsugi Seam Fast Lanes: stones gliding over repaired gold cracks experience -32% friction,
+// -45% curl, subtle glide preservation, and alignment guidance when entering at shallow angles.
 
 export const SEAM_LANE_PARAMS = Object.freeze({
-  halfWidthMeters: 0.23,
-  frictionMultiplier: 0.85,
-  curlMultiplier: 0.70,
-  maxGuideAngleRad: (34 * Math.PI) / 180,
-  guideTurnRate: 0.85,
+  halfWidthMeters: 0.25,
+  frictionMultiplier: 0.62,
+  curlMultiplier: 0.52,
+  glideCarryBoost: 0.145,
+  maxGuideAngleRad: (38 * Math.PI) / 180,
+  guideTurnRate: 1.15,
 });
 
 export function sampleSeamFastLane(x, y, seams) {
@@ -20,7 +21,7 @@ export function sampleSeamFastLane(x, y, seams) {
     const q = nearestSegmentQuery(x, y, seam.points);
     if (q.dist < SEAM_LANE_PARAMS.halfWidthMeters) {
       const falloff = 1 - q.dist / SEAM_LANE_PARAMS.halfWidthMeters;
-      const strength = Math.min(1, falloff * 1.45) * (seam.laneStrength ?? 1.0);
+      const strength = Math.min(1, falloff * 1.55) * (seam.laneStrength ?? 1.0);
       if (strength > strongest) {
         strongest = strength;
         guideTx = q.tx;
@@ -60,6 +61,14 @@ export function applySeamLaneGuidance(stone, sample, dt) {
     ty = -ty;
     dot = -dot;
   }
+
+  // Polished molten-gold lacquer seam preserves momentum along the fracture channel
+  if (speed > 0.35 && dot > 0.6) {
+    const boost = SEAM_LANE_PARAMS.glideCarryBoost * sample.strength * dot * dt;
+    stone.vx += tx * boost;
+    stone.vy += ty * boost;
+  }
+
   const angle = Math.acos(Math.max(-1, Math.min(1, dot)));
   if (angle > SEAM_LANE_PARAMS.maxGuideAngleRad || angle < 1e-4) return;
 
@@ -68,8 +77,10 @@ export function applySeamLaneGuidance(stone, sample, dt) {
   const delta = Math.sign(cross) * Math.min(angle, maxTurn);
   const c = Math.cos(delta);
   const s = Math.sin(delta);
-  stone.vx = stone.vx * c - stone.vy * s;
-  stone.vy = stone.vx * s + stone.vy * c;
+  const oldVx = stone.vx;
+  const oldVy = stone.vy;
+  stone.vx = oldVx * c - oldVy * s;
+  stone.vy = oldVx * s + oldVy * c;
 }
 
 function nearestSegmentQuery(px, py, points) {

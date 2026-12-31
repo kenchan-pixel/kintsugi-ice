@@ -20,7 +20,7 @@ export function attachDeliveryControls(canvas, getState, actions) {
     if (state.phase !== MATCH_PHASES.AIM || !actions.isHumanTurn()) return;
     if (cy < SHEET_LAYOUT.iceY || cy > SHEET_LAYOUT.iceY + SHEET_LAYOUT.iceHeight) return;
 
-    const world = canvasToWorld(cx, cy);
+    const world = actions.screenToWorld ? actions.screenToWorld(cx, cy) : canvasToWorld(cx, cy);
     if (world.x < SHEET_LAYOUT.hogX + 0.1) {
       // Near hack: drag vertically to shift starting hack offset
       state.aim.offsetY = Math.max(-1.1, Math.min(1.1, world.y));
@@ -81,6 +81,8 @@ export function attachDeliveryControls(canvas, getState, actions) {
         ev.preventDefault();
         actions.advanceMatch();
       }
+    } else if (ev.code === 'KeyC') {
+      actions.cycleCamera?.();
     } else if (ev.code === 'KeyR' && state.phase === MATCH_PHASES.AIM && actions.isHumanTurn()) {
       state.aim.offsetY = 0;
       state.aim.angleRad = -0.055;

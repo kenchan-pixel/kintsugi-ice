@@ -145,52 +145,31 @@ export function drawHouseAndLines(ctx) {
   ctx.rect(iceX, iceY, iceWidth, iceHeight);
   ctx.clip();
 
-  // 12-ft celadon jade ring (painted strictly ABOVE gold seams)
-  const r12 = SHEET_LAYOUT.houseR12 * pxPerMeter;
-  const g12 = ctx.createRadialGradient(teeX - 30, teeY - 30, r12 * 0.2, teeX, teeY, r12);
-  g12.addColorStop(0, HOUSE_PALETTE.ring12Inner);
-  g12.addColorStop(1, HOUSE_PALETTE.ring12Outer);
-  ctx.beginPath();
-  ctx.arc(teeX, teeY, r12, 0, Math.PI * 2);
-  ctx.fillStyle = g12;
-  ctx.fill();
-  ctx.lineWidth = 2.6;
-  ctx.strokeStyle = HOUSE_PALETTE.ring12Stroke;
-  ctx.stroke();
+  const drawRing = (radM, inner, outer, stroke, lw, shift) => {
+    const r = radM * pxPerMeter;
+    const g = ctx.createRadialGradient(teeX - shift, teeY - shift, r * 0.15, teeX, teeY, r);
+    g.addColorStop(0, inner);
+    g.addColorStop(1, outer);
+    ctx.beginPath();
+    ctx.arc(teeX, teeY, r, 0, Math.PI * 2);
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.lineWidth = lw;
+    ctx.strokeStyle = stroke;
+    ctx.stroke();
+    return r;
+  };
 
+  // Concentric house rings (painted strictly ABOVE Kintsugi gold seams)
+  const r12 = drawRing(SHEET_LAYOUT.houseR12, HOUSE_PALETTE.ring12Inner, HOUSE_PALETTE.ring12Outer, HOUSE_PALETTE.ring12Stroke, 2.6, 30);
   ctx.beginPath();
   ctx.arc(teeX, teeY, r12 - 5, 0, Math.PI * 2);
   ctx.strokeStyle = 'rgba(224, 184, 98, 0.34)';
   ctx.lineWidth = 1.1;
   ctx.stroke();
+  drawRing(SHEET_LAYOUT.houseR8, HOUSE_PALETTE.ring8Outer, HOUSE_PALETTE.ring8Inner, HOUSE_PALETTE.ring8Stroke, 2.0, 20);
+  drawRing(SHEET_LAYOUT.houseR4, HOUSE_PALETTE.ring4Inner, HOUSE_PALETTE.ring4Outer, HOUSE_PALETTE.ring4Stroke, 2.2, 10);
 
-  // 8-ft porcelain white ring
-  const r8 = SHEET_LAYOUT.houseR8 * pxPerMeter;
-  const g8 = ctx.createRadialGradient(teeX - 20, teeY - 20, r8 * 0.15, teeX, teeY, r8);
-  g8.addColorStop(0, HOUSE_PALETTE.ring8Outer);
-  g8.addColorStop(1, HOUSE_PALETTE.ring8Inner);
-  ctx.beginPath();
-  ctx.arc(teeX, teeY, r8, 0, Math.PI * 2);
-  ctx.fillStyle = g8;
-  ctx.fill();
-  ctx.lineWidth = 2;
-  ctx.strokeStyle = HOUSE_PALETTE.ring8Stroke;
-  ctx.stroke();
-
-  // 4-ft warm ochre ring
-  const r4 = SHEET_LAYOUT.houseR4 * pxPerMeter;
-  const g4 = ctx.createRadialGradient(teeX - 10, teeY - 10, r4 * 0.1, teeX, teeY, r4);
-  g4.addColorStop(0, HOUSE_PALETTE.ring4Inner);
-  g4.addColorStop(1, HOUSE_PALETTE.ring4Outer);
-  ctx.beginPath();
-  ctx.arc(teeX, teeY, r4, 0, Math.PI * 2);
-  ctx.fillStyle = g4;
-  ctx.fill();
-  ctx.lineWidth = 2.2;
-  ctx.strokeStyle = HOUSE_PALETTE.ring4Stroke;
-  ctx.stroke();
-
-  // Compass tick marks on 12-ft ring
   ctx.strokeStyle = 'rgba(47, 100, 92, 0.28)';
   ctx.lineWidth = 1.2;
   for (let k = 0; k < 8; k += 1) {
@@ -210,14 +189,13 @@ export function drawHouseAndLines(ctx) {
   ctx.lineWidth = 2;
   ctx.strokeStyle = HOUSE_PALETTE.buttonStroke;
   ctx.stroke();
-
   ctx.beginPath();
   ctx.arc(teeX, teeY, rBtn - 4.5, 0, Math.PI * 2);
   ctx.strokeStyle = 'rgba(206, 162, 66, 0.55)';
   ctx.lineWidth = 1.1;
   ctx.stroke();
 
-  // Regulation sheet lines
+  // Regulation center, tee, back, and far hog lines
   ctx.strokeStyle = HOUSE_PALETTE.guideLine;
   ctx.lineWidth = 1.4;
   ctx.beginPath();
@@ -234,19 +212,14 @@ export function drawHouseAndLines(ctx) {
   ctx.lineTo(backX, iceY + iceHeight - 8);
   ctx.stroke();
 
-  // Far Hog line
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.58)';
-  ctx.lineWidth = 8;
-  ctx.beginPath();
-  ctx.moveTo(hogX, iceY + 4);
-  ctx.lineTo(hogX, iceY + iceHeight - 4);
-  ctx.stroke();
-  ctx.strokeStyle = HOUSE_PALETTE.hogLine;
-  ctx.lineWidth = 4.6;
-  ctx.beginPath();
-  ctx.moveTo(hogX, iceY + 4);
-  ctx.lineTo(hogX, iceY + iceHeight - 4);
-  ctx.stroke();
+  for (const [col, lw] of [['rgba(255, 255, 255, 0.58)', 8], [HOUSE_PALETTE.hogLine, 4.6]]) {
+    ctx.strokeStyle = col;
+    ctx.lineWidth = lw;
+    ctx.beginPath();
+    ctx.moveTo(hogX, iceY + 4);
+    ctx.lineTo(hogX, iceY + iceHeight - 4);
+    ctx.stroke();
+  }
 
   // Crafted wooden & rubber hack footholds
   for (const sy of [teeY - 24, teeY + 12]) {
@@ -263,7 +236,6 @@ export function drawHouseAndLines(ctx) {
     ctx.stroke();
   }
 
-  // Glossy overhead arena specular sheen across the house & ice
   const sheen = ctx.createLinearGradient(teeX - 380, iceY, teeX + 260, iceY + iceHeight);
   sheen.addColorStop(0.0, 'rgba(255, 255, 255, 0)');
   sheen.addColorStop(0.38, 'rgba(255, 255, 255, 0.14)');
@@ -273,7 +245,6 @@ export function drawHouseAndLines(ctx) {
   ctx.fillStyle = sheen;
   ctx.fillRect(iceX, iceY, iceWidth, iceHeight);
 
-  // Regulation stamps
   ctx.font = '800 11px "Segoe UI", system-ui, sans-serif';
   ctx.fillStyle = 'rgba(40, 68, 76, 0.72)';
   ctx.textAlign = 'left';
@@ -282,7 +253,6 @@ export function drawHouseAndLines(ctx) {
   ctx.fillText('TEE', teeX + 7, iceY + 22);
   ctx.fillText('BACK', backX + 7, iceY + 22);
 
-  // Button crosshair
   ctx.strokeStyle = 'rgba(40, 62, 70, 0.58)';
   ctx.lineWidth = 1.4;
   ctx.beginPath();
@@ -291,7 +261,6 @@ export function drawHouseAndLines(ctx) {
   ctx.moveTo(teeX, teeY - 8);
   ctx.lineTo(teeX, teeY + 8);
   ctx.stroke();
-
   ctx.restore();
 }
 

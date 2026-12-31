@@ -121,7 +121,7 @@ export function drawAllStones(ctx, assets, state, previewStone = null) {
     const cx = worldToCanvasX(s.x);
     const cy = worldToCanvasY(s.y);
     drawSingleStone(ctx, assets, cx, cy, radiusPx, s.team, s.angle, {
-      onSeam: (s.onSeam || (s.goldCharge ?? 0) > 0.25) && Math.hypot(s.vx, s.vy) > 0.15,
+      onSeam: Boolean(s.onSeam) && Math.hypot(s.vx, s.vy) > 0.15,
     });
   }
 

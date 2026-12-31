@@ -59,7 +59,59 @@ export function drawBrushTrailAndBroom(ctx, state) {
     ctx.lineWidth = 9.5;
     ctx.stroke();
 
-    // 4. Delicate scattered frost crystals along swept flanks
+    // 4. Sleek golden fast-lane inlay & badge where the swept rock physically rode a Kintsugi seam
+    const seamPts = trail.filter((p) => p.onSeam);
+    if (seamPts.length >= 3) {
+      ctx.beginPath();
+      ctx.moveTo(worldToCanvasX(seamPts[0].x), worldToCanvasY(seamPts[0].y));
+      for (let i = 1; i < seamPts.length; i += 1) {
+        ctx.lineTo(worldToCanvasX(seamPts[i].x), worldToCanvasY(seamPts[i].y));
+      }
+      ctx.strokeStyle = 'rgba(255, 206, 48, 0.38)';
+      ctx.lineWidth = 14;
+      ctx.stroke();
+      ctx.strokeStyle = '#E8A30C';
+      ctx.lineWidth = 4.2;
+      ctx.stroke();
+      ctx.strokeStyle = '#FFFCE6';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+
+      for (const frac of [0.30, 0.68]) {
+        const pt = seamPts[Math.min(seamPts.length - 1, Math.floor(seamPts.length * frac))];
+        ctx.save();
+        ctx.translate(worldToCanvasX(pt.x), worldToCanvasY(pt.y));
+        ctx.rotate(Math.atan2(pt.uy, pt.ux));
+        ctx.strokeStyle = '#FFFDF0';
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.moveTo(-4, -3.5);
+        ctx.lineTo(2.5, 0);
+        ctx.lineTo(-4, 3.5);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      if (state.phase === 'sliding') {
+        const mid = seamPts[Math.floor(seamPts.length * 0.5)];
+        const lx = worldToCanvasX(mid.x);
+        const ly = worldToCanvasY(mid.y) - 44;
+        ctx.beginPath();
+        ctx.roundRect(lx - 74, ly - 12, 148, 24, 7);
+        ctx.fillStyle = 'rgba(24, 15, 7, 0.90)';
+        ctx.fill();
+        ctx.strokeStyle = '#FFD24E';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+        ctx.font = '900 11.5px "Segoe UI", system-ui, sans-serif';
+        ctx.fillStyle = '#FFE488';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('✦ GOLD FAST LANE', lx, ly);
+      }
+    }
+
+    // 5. Delicate scattered frost crystals along swept flanks
     const n = trail.length;
     for (let i = 4; i < n; i += 4) {
       const pt = trail[i];

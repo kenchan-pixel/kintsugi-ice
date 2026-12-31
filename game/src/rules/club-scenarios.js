@@ -57,7 +57,7 @@ function createSeamDrawChallenge(seed = 7) {
 
   state.seams.push(
     createPriorEndSeam('seam-e2', 2, 5.05, 0.98, 0.92, -0.32, 1.55, seed * 11 + 5),
-    createPriorEndSeam('seam-e4', 4, 3.62, -0.58, 0.97, 0.18, 2.05, seed * 23 + 11),
+    createPriorEndSeam('seam-e4', 4, 3.85, -0.58, 0.97, 0.19, 2.35, seed * 23 + 11),
   );
 
   state.stones.push(
@@ -72,8 +72,8 @@ function createSeamDrawChallenge(seed = 7) {
 
   state.aim = {
     offsetY: -0.56,
-    angleRad: -0.132,
-    weight: 0.464,
+    angleRad: -0.150,
+    weight: 0.422,
     spinDir: 1,
   };
   return state;
@@ -183,13 +183,13 @@ function createEndEightTieSheet(seed = 7) {
   state.deliveryIndex = 15;
 
   state.seams.push(
-    createPriorEndSeam('seam-e3', 3, 3.10, -1.16, 0.96, 0.22, 1.80, seed * 13 + 3),
+    createPriorEndSeam('seam-e3', 3, 2.52, -0.72, 0.99, -0.02, 1.15, seed * 13 + 3),
     createPriorEndSeam('seam-e6', 6, 5.15, 0.96, 0.94, -0.24, 1.68, seed * 19 + 7),
   );
 
   state.stones.push(
     placeRestingStone(state, TEAMS.VERMILION, 4.35, 0.14, 0.45),
-    placeRestingStone(state, TEAMS.VERMILION, 6.26, 0.38, -0.9),
+    placeRestingStone(state, TEAMS.VERMILION, 6.26, 0.42, -0.9),
     placeRestingStone(state, TEAMS.VERMILION, 6.88, -0.78, 2.1),
     placeRestingStone(state, TEAMS.VERMILION, 5.76, 1.24, 1.2),
     placeRestingStone(state, TEAMS.VERMILION, 7.52, -0.18, -2.3),
@@ -204,8 +204,8 @@ function createEndEightTieSheet(seed = 7) {
 
   state.aim = {
     offsetY: -0.50,
-    angleRad: -0.042,
-    weight: 0.422,
+    angleRad: -0.078,
+    weight: 0.382,
     spinDir: 1,
   };
   return state;

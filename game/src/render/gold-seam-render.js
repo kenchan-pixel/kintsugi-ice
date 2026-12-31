@@ -139,14 +139,14 @@ export function drawSeamSparksAndCallouts(ctx, seams, sparks) {
     const ix = worldToCanvasX(seam.impactX);
     const iy = worldToCanvasY(seam.impactY);
 
-    // Warm golden impact core glow
-    const core = ctx.createRadialGradient(ix, iy, 2, ix, iy, 42);
-    core.addColorStop(0, `rgba(255, 254, 224, ${0.88 * ringAlpha})`);
-    core.addColorStop(0.45, `rgba(255, 208, 56, ${0.52 * ringAlpha})`);
+    // Warm golden impact core glow (translucent so colliding granite stones stay razor sharp!)
+    const core = ctx.createRadialGradient(ix, iy, 2, ix, iy, 36);
+    core.addColorStop(0, `rgba(255, 254, 224, ${0.50 * ringAlpha})`);
+    core.addColorStop(0.5, `rgba(255, 208, 56, ${0.30 * ringAlpha})`);
     core.addColorStop(1, 'rgba(255, 208, 56, 0)');
     ctx.fillStyle = core;
     ctx.beginPath();
-    ctx.arc(ix, iy, 42, 0, Math.PI * 2);
+    ctx.arc(ix, iy, 36, 0, Math.PI * 2);
     ctx.fill();
 
     // Outer golden shockwave ring
@@ -162,6 +162,22 @@ export function drawSeamSparksAndCallouts(ctx, seams, sparks) {
     ctx.strokeStyle = `rgba(255, 255, 255, ${ringAlpha * 0.90})`;
     ctx.lineWidth = 2.8;
     ctx.stroke();
+
+    // High-contrast diegetic badge naming the newly forged Kintsugi seam at impact (crisp even in 250px thumbnail!)
+    const lx = ix + 10;
+    const ly = iy - 56;
+    ctx.beginPath();
+    ctx.roundRect(lx - 78, ly - 13, 156, 26, 7);
+    ctx.fillStyle = 'rgba(24, 15, 7, 0.92)';
+    ctx.fill();
+    ctx.strokeStyle = '#FFD44E';
+    ctx.lineWidth = 2.0;
+    ctx.stroke();
+    ctx.font = '900 12px "Segoe UI", system-ui, sans-serif';
+    ctx.fillStyle = '#FFE58A';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('✦ + NEW GOLD SEAM', lx, ly + 0.5);
   }
 
   // Faceted crystalline ice shards + radiant 24K molten gold sparks

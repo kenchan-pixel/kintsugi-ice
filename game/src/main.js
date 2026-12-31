@@ -22,6 +22,15 @@ import { drawAllStones } from './render/stone-sprites.js';
 import { drawPlaqueScoreboard, SCOREBOARD_BUTTONS } from './render/plaque-scoreboard.js';
 import { drawHouseCamInset } from './render/house-cam-inset.js';
 import {
+  applySheetCameraTransform,
+  CAMERA_LABELS,
+  CAMERA_MODES,
+  createCameraRig,
+  cycleCameraMode,
+  screenToWorldWithCamera,
+  updateCameraRig,
+} from './render/camera-rig.js';
+import {
   drawBottomControlStrip,
   drawDeliveryCard,
   drawGoldSeamLegend,
@@ -37,6 +46,7 @@ const menuDrawer = document.getElementById('menu-drawer');
 
 let assets = {};
 let state = createMatchState({ totalEnds: 8, mode: 'ai', humanTeam: TEAMS.INDIGO });
+let cameraRig = createCameraRig(CAMERA_MODES.FULL);
 let frozenShotView = false;
 let aiThinkTimer = 0;
 let aiSweepRemaining = 0;
@@ -102,7 +112,9 @@ function handleCanvasClick(cx, cy) {
   for (let i = 0; i < SCOREBOARD_BUTTONS.length; i += 1) {
     const btn = SCOREBOARD_BUTTONS[i];
     if (!hitRect(cx, cy, btn)) continue;
-    if (btn.id === 'mode') {
+    if (btn.id === 'camera') {
+      cycleCameraMode(cameraRig, state);
+    } else if (btn.id === 'mode') {
       state.mode = state.mode === 'ai' ? '2p' : 'ai';
       aiThinkTimer = 0.5;
     } else if (btn.id === 'sound') {
@@ -115,7 +127,11 @@ function handleCanvasClick(cx, cy) {
     return true;
   }
 
-  if ((state.phase === MATCH_PHASES.END_SUMMARY || state.phase === MATCH_PHASES.MATCH_OVER) && hitRect(cx, cy, SUMMARY_BUTTON_RECT)) {
+  const activeSummaryBtn =
+    cameraRig.mode !== CAMERA_MODES.FULL
+      ? { x: 76, y: 472, width: 268, height: 52 }
+      : SUMMARY_BUTTON_RECT;
+  if ((state.phase === MATCH_PHASES.END_SUMMARY || state.phase === MATCH_PHASES.MATCH_OVER) && hitRect(cx, cy, activeSummaryBtn)) {
     advanceMatchFlow();
     return true;
   }
@@ -128,6 +144,8 @@ const deliveryControls = attachDeliveryControls(canvas, () => state, {
   deliverStone: deliverCurrentAim,
   advanceMatch: advanceMatchFlow,
   handleCanvasClick,
+  cycleCamera: () => cycleCameraMode(cameraRig, state),
+  screenToWorld: (cx, cy) => screenToWorldWithCamera(cx, cy, cameraRig),
 });
 
 function wireMenuButtons() {
@@ -143,6 +161,7 @@ function wireMenuButtons() {
 }
 
 function updateSimulation(dt) {
+  updateCameraRig(cameraRig, state, dt, frozenShotView);
   if (frozenShotView) return;
   deliveryControls.stepKeyboardAim(dt);
 
@@ -195,6 +214,8 @@ function updateSimulation(dt) {
 function renderFrame() {
   ctx.clearRect(0, 0, SHEET_LAYOUT.canvasWidth, SHEET_LAYOUT.canvasHeight);
 
+  ctx.save();
+  applySheetCameraTransform(ctx, cameraRig);
   drawIceBackdrop(ctx, assets, state.currentEnd);
   drawGoldSeams(ctx, state.seams, state.currentEnd);
   drawHouseAndLines(ctx);
@@ -212,15 +233,22 @@ function renderFrame() {
       : null;
   drawAllStones(ctx, assets, state, previewStone);
   drawSeamSparksAndCallouts(ctx, state.seams, state.sparks);
+  ctx.restore();
+
   drawRinkFrame(ctx, assets);
 
-  drawPlaqueScoreboard(ctx, state, { muted: sounds.isMuted() });
-  drawHouseCamInset(ctx, assets, state);
-  drawDeliveryCard(ctx, state);
-  drawGoldSeamLegend(ctx, state.seams.length, state.currentEnd);
+  drawPlaqueScoreboard(ctx, state, {
+    muted: sounds.isMuted(),
+    cameraLabel: CAMERA_LABELS[cameraRig.mode],
+  });
+  if (cameraRig.mode === CAMERA_MODES.FULL) {
+    drawHouseCamInset(ctx, assets, state);
+    drawGoldSeamLegend(ctx, state.seams.length, state.currentEnd);
+  }
+  drawDeliveryCard(ctx, state, cameraRig.mode);
   drawRuleNotices(ctx, state);
   drawBottomControlStrip(ctx, state, isHumanTurn());
-  drawSummaryOverlay(ctx, state);
+  drawSummaryOverlay(ctx, state, cameraRig.mode);
 }
 
 function frameLoop(now) {
@@ -242,12 +270,15 @@ async function boot() {
 
   const params = new URLSearchParams(window.location.search);
   const scenario = params.get('scenario');
+  const cameraParam = params.get('camera');
   const seed = Number(params.get('seed')) || 7;
   if (scenario) {
     startClubScenario(scenario, seed, true);
   } else {
     startNewMatch({ totalEnds: 8, mode: 'ai', rivalSkipId: 'kenji' });
   }
+  cameraRig = createCameraRig(cameraParam || CAMERA_MODES.FULL);
+  updateCameraRig(cameraRig, state, 1, true);
 
   renderFrame();
   window.__KINTSUGI_READY__ = true;

@@ -52,6 +52,7 @@ export function recordBrushTrailPoint(brushTrail, stone, sweepIntensity, timeSec
     uy,
     intensity: sweepIntensity,
     mode,
+    onSeam: Boolean(stone.onSeam),
     age: 0,
     phase: Math.sin(timeSec * 24),
   });

@@ -4,24 +4,24 @@
 import { TEAM_META, TEAMS } from '../sheet-geometry.js';
 import { getRemainingStones, getThrowingTeam, MATCH_PHASES } from '../rules/match-ends.js';
 
+const FONT = '"Segoe UI", system-ui, sans-serif';
+const fnt = (w, px) => `${w} ${px}px ${FONT}`;
+
 export const SCOREBOARD_BUTTONS = Object.freeze([
-  { id: 'mode', x: 1094, y: 14, w: 80, h: 28 },
-  { id: 'sound', x: 1182, y: 14, w: 72, h: 28 },
-  { id: 'menu', x: 1094, y: 48, w: 80, h: 28 },
-  { id: 'reset', x: 1182, y: 48, w: 72, h: 28 },
+  { id: 'camera', x: 1054, y: 14, w: 60, h: 62 },
+  { id: 'mode', x: 1120, y: 14, w: 68, h: 28 },
+  { id: 'sound', x: 1194, y: 14, w: 66, h: 28 },
+  { id: 'menu', x: 1120, y: 48, w: 68, h: 28 },
+  { id: 'reset', x: 1194, y: 48, w: 66, h: 28 },
 ]);
 
 export function drawPlaqueScoreboard(ctx, state, uiOptions = {}) {
   const rem = getRemainingStones(state);
   const isFinal = state.phase === MATCH_PHASES.MATCH_OVER;
-  const vermScore = state.scores[TEAMS.VERMILION];
-  const indScore = state.scores[TEAMS.INDIGO];
   const activeTeam = isFinal ? null : getThrowingTeam(state);
 
   ctx.save();
-
-  // 1. Artisanal club emblem (far left)
-  ctx.font = '900 17.5px "Segoe UI", system-ui, sans-serif';
+  ctx.font = fnt(900, 17.5);
   ctx.fillStyle = '#F6CD58';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
@@ -37,29 +37,16 @@ export function drawPlaqueScoreboard(ctx, state, uiOptions = {}) {
   ctx.lineTo(142, 41);
   ctx.stroke();
 
-  ctx.font = '700 10.5px "Segoe UI", system-ui, sans-serif';
+  ctx.font = fnt(700, 10.5);
   ctx.fillStyle = 'rgba(236, 218, 184, 0.78)';
   ctx.fillText('KYOTO CURLING CLUB', 24, 55);
 
-  // 2. END flip plaque (large >= 25px)
-  const endBoxX = 156;
-  const endBoxY = 12;
-  const endBoxW = 132;
-  const endBoxH = 64;
-  drawPlaqueCard(ctx, endBoxX, endBoxY, endBoxW, endBoxH, isFinal ? '#F6CA4C' : '#C99E4E');
-
-  ctx.font = '900 26px "Segoe UI", system-ui, sans-serif';
+  drawPlaqueCard(ctx, 156, 12, 132, 64, isFinal ? '#F6CA4C' : '#C99E4E');
+  ctx.font = fnt(900, 26);
   ctx.fillStyle = isFinal ? '#FFE074' : '#FAF3E3';
   ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  const endText = isFinal
-    ? 'FINAL'
-    : state.isExtraEnd
-      ? 'EXTRA'
-      : `END ${state.currentEnd}/${state.totalEnds}`;
-  ctx.fillText(endText, endBoxX + endBoxW * 0.5, endBoxY + endBoxH * 0.5 + 1);
+  ctx.fillText(isFinal ? 'FINAL' : state.isExtraEnd ? 'EXTRA' : `END ${state.currentEnd}/${state.totalEnds}`, 222, 45);
 
-  // 3. Authentic Club Linescore Flip-Card Board (Ends 1..N + TOTAL + Remaining Rocks)
   const boardX = 298;
   const boardY = 10;
   const boardW = 528;
@@ -67,31 +54,22 @@ export function drawPlaqueScoreboard(ctx, state, uiOptions = {}) {
   drawPlaqueCard(ctx, boardX, boardY, boardW, boardH, '#C89E4F');
 
   const cols = Math.min(8, Math.max(6, state.totalEnds));
-  const nameColW = 148;
+  const gridX = boardX + 148;
   const totalColW = 64;
-  const gridX = boardX + nameColW;
-  const gridW = boardW - nameColW - totalColW - 6;
-  const cellW = gridW / cols;
-  const headerH = 16;
-  const rowH = (boardH - headerH - 4) * 0.5;
-  const row1Y = boardY + headerH + 2;
+  const cellW = (boardW - 148 - totalColW - 6) / cols;
+  const rowH = (boardH - 20) * 0.5;
+  const row1Y = boardY + 18;
   const row2Y = row1Y + rowH;
 
-  // Column header strip (1 2 3 4 5 6 7 8 | TOT)
-  ctx.font = '800 10px "Segoe UI", system-ui, sans-serif';
-  ctx.fillStyle = '#CFAF6E';
+  ctx.font = fnt(800, 10);
   ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
   for (let c = 0; c < cols; c += 1) {
-    const cx = gridX + c * cellW + cellW * 0.5;
-    const isCurrent = !isFinal && c + 1 === state.currentEnd;
-    ctx.fillStyle = isCurrent ? '#FFE484' : '#BFA36D';
-    ctx.fillText(String(c + 1), cx, boardY + 9);
+    ctx.fillStyle = !isFinal && c + 1 === state.currentEnd ? '#FFE484' : '#BFA36D';
+    ctx.fillText(String(c + 1), gridX + c * cellW + cellW * 0.5, boardY + 9);
   }
   ctx.fillStyle = '#F7D26A';
   ctx.fillText('TOT', boardX + boardW - totalColW * 0.5 - 3, boardY + 9);
 
-  // Subtle row divider
   ctx.strokeStyle = 'rgba(224, 184, 102, 0.22)';
   ctx.lineWidth = 1;
   ctx.beginPath();
@@ -99,95 +77,55 @@ export function drawPlaqueScoreboard(ctx, state, uiOptions = {}) {
   ctx.lineTo(boardX + boardW - 8, row2Y);
   ctx.stroke();
 
-  // Team rows (Vermilion top, Indigo bottom)
-  drawTeamLinescoreRow(ctx, {
-    boardX,
-    rowY: row1Y,
-    rowH,
-    gridX,
-    cellW,
-    cols,
-    totalX: boardX + boardW - totalColW - 3,
-    totalW: totalColW,
-    team: TEAMS.VERMILION,
-    label: 'VERMILION',
-    dotColor: TEAM_META.vermilion.color,
-    dotStroke: '#FFE2D8',
-    totalScore: vermScore,
-    remaining: rem[TEAMS.VERMILION],
-    totalStones: state.stonesPerTeam,
-    isActive: activeTeam === TEAMS.VERMILION,
-    state,
-    isFinal,
-  });
+  const shared = { boardX, rowH, gridX, cellW, cols, totalX: boardX + boardW - totalColW - 3, totalW: totalColW, totalStones: state.stonesPerTeam, state, isFinal };
+  drawTeamLinescoreRow(ctx, { ...shared, rowY: row1Y, team: TEAMS.VERMILION, label: 'VERMILION', dotColor: TEAM_META.vermilion.color, dotStroke: '#FFE2D8', totalScore: state.scores[TEAMS.VERMILION], remaining: rem[TEAMS.VERMILION], isActive: activeTeam === TEAMS.VERMILION });
+  drawTeamLinescoreRow(ctx, { ...shared, rowY: row2Y, team: TEAMS.INDIGO, label: 'INDIGO', dotColor: '#2B6EC8', dotStroke: '#D8ECFF', totalScore: state.scores[TEAMS.INDIGO], remaining: rem[TEAMS.INDIGO], isActive: activeTeam === TEAMS.INDIGO });
 
-  drawTeamLinescoreRow(ctx, {
-    boardX,
-    rowY: row2Y,
-    rowH,
-    gridX,
-    cellW,
-    cols,
-    totalX: boardX + boardW - totalColW - 3,
-    totalW: totalColW,
-    team: TEAMS.INDIGO,
-    label: 'INDIGO',
-    dotColor: '#2B6EC8',
-    dotStroke: '#D8ECFF',
-    totalScore: indScore,
-    remaining: rem[TEAMS.INDIGO],
-    totalStones: state.stonesPerTeam,
-    isActive: activeTeam === TEAMS.INDIGO,
-    state,
-    isFinal,
-  });
-
-  // 4. Sculpted HAMMER badge plaque (shows active last-stone holder during play; winning hammer result on FINAL)
-  const hamX = 836;
-  const hamY = 12;
-  const hamW = 246;
-  const hamH = 64;
   const displayTeam = isFinal && state.winner ? state.winner : state.hammer;
-  const displayMeta = TEAM_META[displayTeam];
-
-  drawPlaqueCard(ctx, hamX, hamY, hamW, hamH, '#EBBF4E', 'rgba(235, 191, 78, 0.14)');
-  drawHammerIcon(ctx, hamX + 28, hamY + 33, 1.42);
-
+  drawPlaqueCard(ctx, 834, 12, 212, 64, '#EBBF4E', 'rgba(235, 191, 78, 0.14)');
+  drawHammerIcon(ctx, 860, 45, 1.35);
   ctx.textAlign = 'left';
-  ctx.font = '800 11px "Segoe UI", system-ui, sans-serif';
+  ctx.font = fnt(800, 10.5);
   ctx.fillStyle = '#ECCA6E';
-  ctx.fillText(isFinal ? 'FINAL · HAMMER WINNER' : 'HAMMER · LAST STONE', hamX + 52, hamY + 20);
-
-  ctx.font = '900 24px "Segoe UI", system-ui, sans-serif';
+  ctx.fillText(isFinal ? 'FINAL · WINNER' : 'HAMMER · LAST STONE', 882, 32);
+  ctx.font = fnt(900, 22.5);
   ctx.fillStyle = displayTeam === TEAMS.VERMILION ? '#FF9486' : '#96CAFF';
-  ctx.fillText(displayMeta.name, hamX + 52, hamY + 46);
+  ctx.fillText(TEAM_META[displayTeam].name, 882, 58);
 
-  // 5. Compact utility controls on far right
   const btnLabels = {
-    mode: state.mode === 'ai' ? 'VS AI' : '2P LOCAL',
+    camera: uiOptions.cameraLabel ?? 'FULL',
+    mode: state.mode === 'ai' ? 'VS AI' : '2P',
     sound: uiOptions.muted ? 'SFX OFF' : 'SFX ON',
     menu: 'MENU',
     reset: 'RESET',
   };
   for (let i = 0; i < SCOREBOARD_BUTTONS.length; i += 1) {
     const b = SCOREBOARD_BUTTONS[i];
+    const isCam = b.id === 'camera';
     const bg = ctx.createLinearGradient(b.x, b.y, b.x, b.y + b.h);
-    bg.addColorStop(0, '#322721');
+    bg.addColorStop(0, isCam && btnLabels.camera !== 'FULL' ? '#3B2C16' : '#322721');
     bg.addColorStop(1, '#1D1613');
     ctx.beginPath();
     ctx.roundRect(b.x, b.y, b.w, b.h, 6);
     ctx.fillStyle = bg;
     ctx.fill();
-    ctx.lineWidth = 1.3;
-    ctx.strokeStyle = 'rgba(222, 180, 102, 0.58)';
+    ctx.lineWidth = isCam ? 1.5 : 1.3;
+    ctx.strokeStyle = isCam && btnLabels.camera !== 'FULL' ? '#F5CA58' : 'rgba(222, 180, 102, 0.58)';
     ctx.stroke();
-    ctx.font = '800 11px "Segoe UI", system-ui, sans-serif';
-    ctx.fillStyle = '#F3E7CE';
     ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(btnLabels[b.id], b.x + b.w * 0.5, b.y + b.h * 0.5 + 0.5);
+    if (isCam) {
+      ctx.font = fnt(800, 9.5);
+      ctx.fillStyle = '#D9BE84';
+      ctx.fillText('CAM [C]', b.x + b.w * 0.5, b.y + 20);
+      ctx.font = fnt(900, 12.5);
+      ctx.fillStyle = '#FFE48C';
+      ctx.fillText(btnLabels.camera, b.x + b.w * 0.5, b.y + 42);
+    } else {
+      ctx.font = fnt(800, 10.5);
+      ctx.fillStyle = '#F3E7CE';
+      ctx.fillText(btnLabels[b.id], b.x + b.w * 0.5, b.y + b.h * 0.5 + 0.5);
+    }
   }
-
   ctx.restore();
 }
 
