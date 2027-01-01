@@ -1,15 +1,13 @@
-// KINTSUGI ICE main loop: wires physics, rules, AI Skip, keyboard/mouse controls, procedural audio, and Canvas 2D rendering.
-// Import order prioritizes physics, rules, AI, input, and audio before rendering for clean dossier outline visibility.
+// KINTSUGI ICE main loop: wires physics, 6 Heritage Rinks, 18 Shot Book puzzles, Bonspiel Cup,
+// Instant Shot Replay, 8 AI Skips, 3D Broadcast & 2D multi-camera rig, procedural audio, and Canvas 2D rendering.
 
 import { SHEET_LAYOUT, TEAMS } from './sheet-geometry.js';
-import {
-  advanceToNextEnd,
-  createMatchState,
-  getThrowingTeam,
-  launchStone,
-  MATCH_PHASES,
-  stepMatchPhysics,
-} from './rules/match-ends.js';
+import { advanceToNextEnd, createMatchState, getThrowingTeam, launchStone, MATCH_PHASES, stepMatchPhysics } from './rules/match-ends.js';
+import { getHeritageRinkById, nextHeritageRinkId } from './rules/heritage-rinks.js';
+import { BONSPIEL_ROUNDS, createBonspielProgress, evaluateMatchMedals } from './rules/bonspiel-cup.js';
+import { activatePowerPlay } from './rules/power-play-and-grading.js';
+import { loadClubScenario, loadShotBookPuzzle } from './rules/shot-book-puzzles.js';
+import { beginShotRecording, captureReplayFrame, createReplayRecorder, stepShotReplay, stopShotReplay, toggleShotReplay } from './rules/shot-replay-recorder.js';
 import { planOpponentShot } from './ai/opponent-shot-planner.js';
 import { attachDeliveryControls } from './input/delivery-controls.js';
 import { createSweepControls } from './input/sweep-controls.js';
@@ -21,268 +19,180 @@ import { drawAimAndGhostTrajectory } from './render/aim-prediction-line.js';
 import { drawAllStones } from './render/stone-sprites.js';
 import { drawPlaqueScoreboard, SCOREBOARD_BUTTONS } from './render/plaque-scoreboard.js';
 import { drawHouseCamInset } from './render/house-cam-inset.js';
-import {
-  applySheetCameraTransform,
-  CAMERA_LABELS,
-  CAMERA_MODES,
-  createCameraRig,
-  cycleCameraMode,
-  screenToWorldWithCamera,
-  updateCameraRig,
-} from './render/camera-rig.js';
-import {
-  drawBottomControlStrip,
-  drawDeliveryCard,
-  drawGoldSeamLegend,
-  drawRuleNotices,
-  drawSummaryOverlay,
-  SUMMARY_BUTTON_RECT,
-} from './render/delivery-hud.js';
-import { loadClubScenario } from './rules/club-scenarios.js';
+import { drawBroadcast3DScene, screenToWorldBroadcast } from './render/perspective-broadcast-cam.js';
+import { applySheetCameraTransform, CAMERA_LABELS, CAMERA_MODES, createCameraRig, cycleCameraMode, screenToWorldWithCamera, updateCameraRig } from './render/camera-rig.js';
+import { drawBottomControlStrip, drawDeliveryCard, drawGoldSeamLegend, drawRuleNotices, drawSummaryOverlay, REPLAY_BUTTON_RECT, SUMMARY_BUTTON_RECT } from './render/delivery-hud.js';
 
-const canvas = document.getElementById('curling-canvas');
-const ctx = canvas.getContext('2d');
-const menuDrawer = document.getElementById('menu-drawer');
+const canvas = document.getElementById('curling-canvas'), ctx = canvas.getContext('2d');
+const menuDrawer = document.getElementById('menu-drawer'), replayRecorder = createReplayRecorder();
+const sounds = createProceduralIceSounds(), sweepControls = createSweepControls(canvas, () => state);
 
-let assets = {};
-let state = createMatchState({ totalEnds: 8, mode: 'ai', humanTeam: TEAMS.INDIGO });
-let cameraRig = createCameraRig(CAMERA_MODES.FULL);
-let frozenShotView = false;
-let aiThinkTimer = 0;
-let aiSweepRemaining = 0;
-let accumulator = 0;
-let lastFrameTime = performance.now();
+let assets = {}, state = createMatchState({ totalEnds: 8, mode: 'ai', rinkId: 'kyoto', humanTeam: TEAMS.INDIGO });
+let cameraRig = createCameraRig(CAMERA_MODES.BROADCAST), bonspiel = null;
+let frozenShotView = false, aiThinkTimer = 0, aiSweepRemaining = 0, accumulator = 0, lastFrameTime = performance.now();
 
-const sounds = createProceduralIceSounds();
-const sweepControls = createSweepControls(canvas, () => state);
+const isHumanTurn = () => state.mode === '2p' || getThrowingTeam(state) === state.humanTeam;
+const hitRect = (px, py, r) => px >= r.x && px <= r.x + (r.w ?? r.width) && py >= r.y && py <= r.y + (r.h ?? r.height);
 
 export function deliverCurrentAim() {
   if (state.phase !== MATCH_PHASES.AIM || !isHumanTurn()) return;
-  sounds.unlock();
-  frozenShotView = false;
+  sounds.unlock(); stopShotReplay(replayRecorder, state); frozenShotView = false;
   const { offsetY, angleRad, weight, spinDir } = state.aim;
   launchStone(state, offsetY, angleRad, weight, spinDir);
+  beginShotRecording(replayRecorder, state);
 }
 
-export function startNewMatch(options = {}) {
-  frozenShotView = false;
-  state = createMatchState({
-    totalEnds: options.totalEnds ?? 8,
-    mode: options.mode ?? 'ai',
-    rivalSkipId: options.rivalSkipId ?? 'kenji',
-    humanTeam: TEAMS.INDIGO,
-    initialHammer: TEAMS.INDIGO,
-  });
-  aiThinkTimer = 0.65;
-  sweepControls.reset();
-  menuDrawer.classList.add('hidden');
+export function startNewMatch(o = {}) {
+  stopShotReplay(replayRecorder, state); frozenShotView = false; bonspiel = o.bonspiel ?? null;
+  state = createMatchState({ totalEnds: o.totalEnds ?? 8, mode: o.mode ?? 'ai', rinkId: o.rinkId ?? 'kyoto', rivalSkipId: o.rivalSkipId ?? 'kenji', bonspielStage: o.bonspielStage ?? null, humanTeam: TEAMS.INDIGO, initialHammer: TEAMS.INDIGO });
+  aiThinkTimer = 0.65; sweepControls.reset(); menuDrawer.classList.add('hidden');
 }
 
-function isHumanTurn() {
-  if (state.mode === '2p') return true;
-  return getThrowingTeam(state) === state.humanTeam;
-}
-
-function hitRect(px, py, rect) {
-  const w = rect.w ?? rect.width;
-  const h = rect.h ?? rect.height;
-  return px >= rect.x && px <= rect.x + w && py >= rect.y && py <= rect.y + h;
+export function startBonspielCup(stageIndex = 0) {
+  const progress = createBonspielProgress(stageIndex), rd = progress.stage;
+  startNewMatch({ totalEnds: rd.ends, mode: 'ai', rinkId: rd.rinkId, rivalSkipId: rd.rivalSkipId, bonspielStage: `BONSPIEL ${rd.title}`, bonspiel: progress });
 }
 
 function startClubScenario(scenarioId, seed = 7, pauseMotion = false) {
-  state = loadClubScenario(scenarioId, seed);
-  frozenShotView = pauseMotion;
-  aiThinkTimer = 0.6;
-  sweepControls.reset();
-  menuDrawer.classList.add('hidden');
+  stopShotReplay(replayRecorder, state); state = loadClubScenario(scenarioId, seed);
+  frozenShotView = pauseMotion; aiThinkTimer = 0.6; sweepControls.reset(); menuDrawer.classList.add('hidden');
+}
+
+function startShotBook(puzzleId = 7) {
+  stopShotReplay(replayRecorder, state); state = loadShotBookPuzzle(puzzleId, 7);
+  frozenShotView = false; sweepControls.reset(); menuDrawer.classList.add('hidden');
 }
 
 function advanceMatchFlow() {
-  frozenShotView = false;
-  if (state.phase === MATCH_PHASES.END_SUMMARY) {
-    advanceToNextEnd(state);
-    aiThinkTimer = 0.65;
-  } else if (state.phase === MATCH_PHASES.MATCH_OVER) {
-    startNewMatch({ totalEnds: state.totalEnds, mode: state.mode });
+  stopShotReplay(replayRecorder, state); frozenShotView = false;
+  if (state.phase === MATCH_PHASES.END_SUMMARY) { advanceToNextEnd(state); aiThinkTimer = 0.65; }
+  else if (state.phase === MATCH_PHASES.MATCH_OVER) {
+    if (bonspiel && state.winner === state.humanTeam && bonspiel.stageIndex + 1 < BONSPIEL_ROUNDS.length) startBonspielCup(bonspiel.stageIndex + 1);
+    else startNewMatch({ totalEnds: state.totalEnds, mode: state.mode, rinkId: state.rinkId, rivalSkipId: state.rivalSkipId });
   }
 }
 
 function handleCanvasClick(cx, cy) {
   sounds.unlock();
-  for (let i = 0; i < SCOREBOARD_BUTTONS.length; i += 1) {
-    const btn = SCOREBOARD_BUTTONS[i];
+  for (const btn of SCOREBOARD_BUTTONS) {
     if (!hitRect(cx, cy, btn)) continue;
-    if (btn.id === 'camera') {
-      cycleCameraMode(cameraRig, state);
-    } else if (btn.id === 'mode') {
-      state.mode = state.mode === 'ai' ? '2p' : 'ai';
-      aiThinkTimer = 0.5;
-    } else if (btn.id === 'sound') {
-      sounds.toggleMute();
-    } else if (btn.id === 'menu') {
-      menuDrawer.classList.toggle('hidden');
-    } else if (btn.id === 'reset') {
-      startNewMatch({ totalEnds: state.totalEnds, mode: state.mode });
-    }
+    if (btn.id === 'camera') cycleCameraMode(cameraRig, state);
+    else if (btn.id === 'mode') { state.mode = state.mode === 'ai' ? '2p' : 'ai'; aiThinkTimer = 0.5; }
+    else if (btn.id === 'sound') sounds.toggleMute();
+    else if (btn.id === 'menu') menuDrawer.classList.toggle('hidden');
+    else if (btn.id === 'reset') startNewMatch({ totalEnds: state.totalEnds, mode: state.mode, rinkId: state.rinkId });
     return true;
   }
-
-  const activeSummaryBtn =
-    cameraRig.mode !== CAMERA_MODES.FULL
-      ? { x: 76, y: 472, width: 268, height: 52 }
-      : SUMMARY_BUTTON_RECT;
-  if ((state.phase === MATCH_PHASES.END_SUMMARY || state.phase === MATCH_PHASES.MATCH_OVER) && hitRect(cx, cy, activeSummaryBtn)) {
-    advanceMatchFlow();
-    return true;
+  if (state.phase === MATCH_PHASES.END_SUMMARY || state.phase === MATCH_PHASES.MATCH_OVER) {
+    const zoomed = cameraRig.mode !== CAMERA_MODES.FULL && cameraRig.mode !== CAMERA_MODES.BROADCAST;
+    if (hitRect(cx, cy, zoomed ? { x: 76, y: 446, width: 268, height: 48 } : SUMMARY_BUTTON_RECT)) { advanceMatchFlow(); return true; }
+    if (hitRect(cx, cy, zoomed ? REPLAY_BUTTON_RECT : { x: 78, y: 488, width: 244, height: 34 })) { toggleShotReplay(replayRecorder, state); return true; }
   }
-
   return false;
 }
 
 const deliveryControls = attachDeliveryControls(canvas, () => state, {
-  isHumanTurn,
-  deliverStone: deliverCurrentAim,
-  advanceMatch: advanceMatchFlow,
-  handleCanvasClick,
-  cycleCamera: () => cycleCameraMode(cameraRig, state),
-  screenToWorld: (cx, cy) => screenToWorldWithCamera(cx, cy, cameraRig),
+  isHumanTurn, deliverStone: deliverCurrentAim, advanceMatch: advanceMatchFlow, handleCanvasClick,
+  cycleCamera: () => cycleCameraMode(cameraRig, state), toggleReplay: () => toggleShotReplay(replayRecorder, state),
+  triggerPowerPlay: () => activatePowerPlay(state, 1),
+  screenToWorld: (cx, cy) => (cameraRig.mode === CAMERA_MODES.BROADCAST ? screenToWorldBroadcast(cx, cy, state) : screenToWorldWithCamera(cx, cy, cameraRig)),
 });
 
 function wireMenuButtons() {
-  document.getElementById('btn-play-ai-8')?.addEventListener('click', () => startNewMatch({ totalEnds: 8, mode: 'ai', rivalSkipId: 'kenji' }));
-  document.getElementById('btn-play-ai-6')?.addEventListener('click', () => startNewMatch({ totalEnds: 6, mode: 'ai', rivalSkipId: 'hana' }));
-  document.getElementById('btn-play-ai-4')?.addEventListener('click', () => startNewMatch({ totalEnds: 4, mode: 'ai', rivalSkipId: 'sora' }));
-  document.getElementById('btn-play-2p-6')?.addEventListener('click', () => startNewMatch({ totalEnds: 8, mode: '2p' }));
-  document.getElementById('btn-ex-cover')?.addEventListener('click', () => startClubScenario('decider-end', 7, false));
-  document.getElementById('btn-ex-aim')?.addEventListener('click', () => startClubScenario('seam-draw', 7, false));
-  document.getElementById('btn-ex-takeout')?.addEventListener('click', () => startClubScenario('peel-takeout', 7, false));
-  document.getElementById('btn-ex-final')?.addEventListener('click', () => startClubScenario('final-measure', 7, false));
-  document.getElementById('btn-close-menu')?.addEventListener('click', () => menuDrawer.classList.add('hidden'));
+  const on = (id, fn) => document.getElementById(id)?.addEventListener('click', fn);
+  on('btn-play-bonspiel', () => startBonspielCup(0));
+  on('btn-play-ai-8', () => startNewMatch({ totalEnds: 8, mode: 'ai', rinkId: state.rinkId, rivalSkipId: 'kenji' }));
+  on('btn-play-2p-6', () => startNewMatch({ totalEnds: 8, mode: '2p', rinkId: state.rinkId }));
+  on('btn-cycle-rink', () => {
+    const nextId = nextHeritageRinkId(state.rinkId);
+    startNewMatch({ totalEnds: state.totalEnds, mode: state.mode, rinkId: nextId, rivalSkipId: state.rivalSkipId });
+    const el = document.getElementById('btn-cycle-rink');
+    if (el) el.textContent = `Rink: ${getHeritageRinkById(nextId).shortName}`;
+  });
+  for (const id of [7, 9, 14, 18]) on(`btn-puzzle-${id}`, () => startShotBook(id));
+  for (const [el, sc] of [['btn-ex-cover', 'decider-end'], ['btn-ex-aim', 'seam-draw'], ['btn-ex-takeout', 'peel-takeout'], ['btn-ex-final', 'final-measure']]) on(el, () => startClubScenario(sc, 7, false));
+  on('btn-close-menu', () => menuDrawer.classList.add('hidden'));
 }
 
 function updateSimulation(dt) {
   updateCameraRig(cameraRig, state, dt, frozenShotView);
+  if (replayRecorder.playing) { stepShotReplay(replayRecorder, state, dt); return; }
   if (frozenShotView) return;
   deliveryControls.stepKeyboardAim(dt);
 
   if (state.phase === MATCH_PHASES.AIM && !isHumanTurn()) {
     aiThinkTimer -= dt;
     if (aiThinkTimer <= 0) {
-      const aiTeam = getThrowingTeam(state);
-      const plan = planOpponentShot(state, aiTeam);
-      state.aim.offsetY = plan.offsetY;
-      state.aim.angleRad = plan.angleRad;
-      state.aim.weight = plan.weight;
-      state.aim.spinDir = plan.spinDir;
-      aiSweepRemaining = plan.sweepPlan * 2.2;
-      launchStone(state, plan.offsetY, plan.angleRad, plan.weight, plan.spinDir);
+      const p = planOpponentShot(state, getThrowingTeam(state));
+      Object.assign(state.aim, { offsetY: p.offsetY, angleRad: p.angleRad, weight: p.weight, spinDir: p.spinDir });
+      aiSweepRemaining = p.sweepPlan * 2.2;
+      launchStone(state, p.offsetY, p.angleRad, p.weight, p.spinDir);
+      beginShotRecording(replayRecorder, state);
     }
   }
-
   let sweepMode = null;
   if (state.phase === MATCH_PHASES.SLIDING) {
-    if (isHumanTurn()) {
-      sweepMode = sweepControls.getSweepMode();
-    } else if (aiSweepRemaining > 0) {
-      const active = state.stones.find((s) => s.id === state.activeStoneId);
-      if (active && active.x >= SHEET_LAYOUT.hogX + 0.35) {
-        sweepMode = 'line';
-        aiSweepRemaining = Math.max(0, aiSweepRemaining - dt);
-      }
+    if (isHumanTurn()) sweepMode = sweepControls.getSweepMode();
+    else if (aiSweepRemaining > 0) {
+      const act = state.stones.find((s) => s.id === state.activeStoneId);
+      if (act && act.x >= SHEET_LAYOUT.hogX + 0.35) { sweepMode = 'line'; aiSweepRemaining = Math.max(0, aiSweepRemaining - dt); }
     }
   }
-
+  const prevPhase = state.phase;
   stepMatchPhysics(state, dt, sweepMode, {
-    onCollision(imp, cracked) {
-      sounds.playGraniteCollision(imp.impactSpeed, cracked);
-    },
-    onNextTurn() {
-      aiThinkTimer = 0.65;
-    },
+    onCollision(imp, cracked) { sounds.playGraniteCollision(imp.impactSpeed, cracked); },
+    onNextTurn() { aiThinkTimer = 0.65; },
   });
+  if (state.phase === MATCH_PHASES.SLIDING) captureReplayFrame(replayRecorder, state);
+  if (prevPhase !== MATCH_PHASES.MATCH_OVER && state.phase === MATCH_PHASES.MATCH_OVER) state.earnedMedals = evaluateMatchMedals(state);
 
-  let maxSpeed = 0;
-  for (let i = 0; i < state.stones.length; i += 1) {
-    const s = state.stones[i];
-    if (!s.active) continue;
-    const spd = Math.hypot(s.vx, s.vy);
-    if (spd > maxSpeed) maxSpeed = spd;
-  }
-  sounds.updateMotionAudio(maxSpeed, state.isSweeping, state.matchTimeSec);
+  let maxSpd = 0;
+  for (const s of state.stones) if (s.active) maxSpd = Math.max(maxSpd, Math.hypot(s.vx, s.vy));
+  sounds.updateMotionAudio(maxSpd, state.isSweeping, state.matchTimeSec);
 }
 
 function renderFrame() {
   ctx.clearRect(0, 0, SHEET_LAYOUT.canvasWidth, SHEET_LAYOUT.canvasHeight);
-
-  ctx.save();
-  applySheetCameraTransform(ctx, cameraRig);
-  drawIceBackdrop(ctx, assets, state.currentEnd);
-  drawGoldSeams(ctx, state.seams, state.currentEnd);
-  drawHouseAndLines(ctx);
-  drawAimAndGhostTrajectory(ctx, state, isHumanTurn());
-  drawBrushTrailAndBroom(ctx, state);
-
-  const previewStone =
-    state.phase === MATCH_PHASES.AIM
-      ? {
-          x: SHEET_LAYOUT.deliveryX,
-          y: state.aim.offsetY,
-          team: getThrowingTeam(state),
-          angle: state.aim.spinDir > 0 ? -0.55 : 0.55,
-        }
-      : null;
-  drawAllStones(ctx, assets, state, previewStone);
-  drawSeamSparksAndCallouts(ctx, state.seams, state.sparks);
-  ctx.restore();
-
-  drawRinkFrame(ctx, assets);
-
-  drawPlaqueScoreboard(ctx, state, {
-    muted: sounds.isMuted(),
-    cameraLabel: CAMERA_LABELS[cameraRig.mode],
-  });
-  if (cameraRig.mode === CAMERA_MODES.FULL) {
-    drawHouseCamInset(ctx, assets, state);
-    drawGoldSeamLegend(ctx, state.seams.length, state.currentEnd);
+  if (cameraRig.mode === CAMERA_MODES.BROADCAST) {
+    drawBroadcast3DScene(ctx, state, isHumanTurn());
+  } else {
+    ctx.save(); applySheetCameraTransform(ctx, cameraRig);
+    drawIceBackdrop(ctx, assets, state.currentEnd, state.rinkId);
+    drawGoldSeams(ctx, state.seams, state.currentEnd);
+    drawHouseAndLines(ctx);
+    drawAimAndGhostTrajectory(ctx, state, isHumanTurn());
+    drawBrushTrailAndBroom(ctx, state);
+    const preview = state.phase === MATCH_PHASES.AIM ? { x: SHEET_LAYOUT.deliveryX, y: state.aim.offsetY, team: getThrowingTeam(state), angle: state.aim.spinDir > 0 ? -0.55 : 0.55 } : null;
+    drawAllStones(ctx, assets, state, preview);
+    drawSeamSparksAndCallouts(ctx, state.seams, state.sparks);
+    ctx.restore();
   }
-  drawDeliveryCard(ctx, state, cameraRig.mode);
+  drawRinkFrame(ctx, assets, state.rinkId);
+  drawPlaqueScoreboard(ctx, state, { muted: sounds.isMuted(), cameraLabel: CAMERA_LABELS[cameraRig.mode] });
+  const isImpact3D = cameraRig.mode === CAMERA_MODES.BROADCAST && state.seams.some((s) => s.isFresh && s.ageSec < 1.2);
+  const isFullHud = (cameraRig.mode === CAMERA_MODES.FULL || cameraRig.mode === CAMERA_MODES.BROADCAST) && !isImpact3D;
+  if (isFullHud) { drawHouseCamInset(ctx, assets, state); drawGoldSeamLegend(ctx, state.seams.length, state.currentEnd); }
+  drawDeliveryCard(ctx, state, isFullHud ? 'full' : isImpact3D ? 'impact' : cameraRig.mode);
   drawRuleNotices(ctx, state);
-  drawBottomControlStrip(ctx, state, isHumanTurn());
-  drawSummaryOverlay(ctx, state, cameraRig.mode);
+  drawBottomControlStrip(ctx, state, isHumanTurn(), replayRecorder.playing);
+  drawSummaryOverlay(ctx, state, isFullHud ? 'full' : cameraRig.mode);
 }
 
 function frameLoop(now) {
-  const delta = Math.min(0.05, Math.max(0, (now - lastFrameTime) / 1000));
-  lastFrameTime = now;
-  accumulator += delta;
-  const fixed = SHEET_LAYOUT.fixedStep;
-  while (accumulator >= fixed) {
-    updateSimulation(fixed);
-    accumulator -= fixed;
-  }
-  renderFrame();
-  requestAnimationFrame(frameLoop);
+  accumulator += Math.min(0.05, Math.max(0, (now - lastFrameTime) / 1000)); lastFrameTime = now;
+  while (accumulator >= SHEET_LAYOUT.fixedStep) { updateSimulation(SHEET_LAYOUT.fixedStep); accumulator -= SHEET_LAYOUT.fixedStep; }
+  renderFrame(); requestAnimationFrame(frameLoop);
 }
 
 async function boot() {
-  wireMenuButtons();
-  assets = await loadBakedAssets();
-
+  wireMenuButtons(); assets = await loadBakedAssets();
   const params = new URLSearchParams(window.location.search);
-  const scenario = params.get('scenario');
-  const cameraParam = params.get('camera');
-  const seed = Number(params.get('seed')) || 7;
-  if (scenario) {
-    startClubScenario(scenario, seed, true);
-  } else {
-    startNewMatch({ totalEnds: 8, mode: 'ai', rivalSkipId: 'kenji' });
-  }
-  cameraRig = createCameraRig(cameraParam || CAMERA_MODES.FULL);
+  const scenario = params.get('scenario'), puzzle = params.get('puzzle'), cam = params.get('camera'), seed = Number(params.get('seed')) || 7;
+  if (puzzle) { state = loadShotBookPuzzle(Number(puzzle), seed); frozenShotView = true; }
+  else if (scenario) startClubScenario(scenario, seed, true);
+  else startNewMatch({ totalEnds: 8, mode: 'ai', rinkId: 'kyoto', rivalSkipId: 'kenji' });
+  cameraRig = createCameraRig(cam || CAMERA_MODES.BROADCAST);
   updateCameraRig(cameraRig, state, 1, true);
-
-  renderFrame();
-  window.__KINTSUGI_READY__ = true;
-  requestAnimationFrame(frameLoop);
+  renderFrame(); window.__KINTSUGI_READY__ = true; requestAnimationFrame(frameLoop);
 }
-
 boot();

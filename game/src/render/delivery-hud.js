@@ -1,353 +1,134 @@
-// Tactical lacquer-and-brass delivery gauge, Kintsugi seam & pebble watermark,
-// bottom control strip, zoomed telemetry pill, and non-occluding End Summary / Match Over plaque.
+// Lacquer-and-brass delivery gauge, Gold Seam legend, skip-call strip, zoomed telemetry pill, and Match Summary card.
 
 import { SHEET_LAYOUT, TEAM_META, TEAMS } from '../sheet-geometry.js';
 import { classifyShotCall, getThrowingTeam, MATCH_PHASES, weightToInitialSpeed } from '../rules/match-ends.js';
 import { weightToCurlingZone } from '../rules/shot-call-weights.js';
-import {
-  computeHogToHogSplitSec,
-  formatSplitClock,
-  samplePebbleWearFriction,
-} from '../physics/pebble-wear-and-split-clock.js';
+import { computeHogToHogSplitSec, formatSplitClock, samplePebbleWearFriction } from '../physics/pebble-wear-and-split-clock.js';
+import { getHeritageRinkById } from '../rules/heritage-rinks.js';
 import { getRivalSkipById } from '../ai/rival-skips.js';
-
-const FONT = '"Segoe UI", system-ui, sans-serif';
-const font = (weight, px) => `${weight} ${px}px ${FONT}`;
+import { drawPill, fillLacquerCard, uiFont as font } from './canvas-helpers.js';
 
 export const SUMMARY_BUTTON_RECT = Object.freeze({ x: 78, y: 432, width: 244, height: 48 });
+export const REPLAY_BUTTON_RECT = Object.freeze({ x: 76, y: 500, width: 268, height: 38 });
+const txt = (ctx, s, x, y, w, sz, col, al = 'center') => { ctx.font = font(w, sz); ctx.fillStyle = col; ctx.textAlign = al; ctx.textBaseline = 'middle'; ctx.fillText(s, x, y); };
 
-export function drawDeliveryCard(ctx, state, cameraMode = 'full') {
-  const isEndCard = state.phase === MATCH_PHASES.MATCH_OVER || state.phase === MATCH_PHASES.END_SUMMARY;
-  if (cameraMode !== 'full') {
-    if (!isEndCard) drawZoomTelemetryPill(ctx, state, cameraMode);
-    return;
-  }
+export function drawDeliveryCard(ctx, state, cam = 'full') {
+  const isEnd = state.phase === MATCH_PHASES.MATCH_OVER || state.phase === MATCH_PHASES.END_SUMMARY;
+  if (cam !== 'full') { if (!isEnd) drawZoomTelemetryPill(ctx, state, cam); return; }
 
-  const x = 40;
-  const y = 594;
-  const w = 294;
-  const h = 130;
-  const isSliding = state.phase === MATCH_PHASES.SLIDING;
-  const shotMeta = isSliding ? { call: state.lastShotCall } : classifyShotCall(state.aim.weight);
-  const accent = getThrowingTeam(state) === TEAMS.VERMILION ? '#E85242' : '#4E94EC';
+  const x = 40, y = 594, w = 294, h = 130, sl = state.phase === MATCH_PHASES.SLIDING;
+  const call = sl ? state.lastShotCall : classifyShotCall(state.aim.weight).call;
+  const acc = getThrowingTeam(state) === TEAMS.VERMILION ? '#E85242' : '#4E94EC';
 
-  ctx.save();
-  fillLacquerCard(ctx, x, y, w, h, 11, '#D8A94E');
+  ctx.save(); fillLacquerCard(ctx, x, y, w, h, 11, '#D8A94E');
+  txt(ctx, call, x + 14, y + 22, 900, 15.5, '#FCF5E5', 'left');
+  drawPill(ctx, x + w - 98, y + 11, 86, 22, 6, 'rgba(245,206,98,0.16)', 'rgba(245,206,98,0.62)', 1.2);
+  txt(ctx, state.aim.spinDir > 0 ? 'IN-TURN ↻' : 'OUT-TURN ↺', x + w - 55, y + 22.5, 800, 11.5, '#F9D66B');
 
-  ctx.font = font(900, 15.5);
-  ctx.fillStyle = '#FCF5E5';
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(shotMeta.call, x + 14, y + 22);
+  const bx = x + 14, by = y + 60, bw = w - 28, bh = 14;
+  const split = formatSplitClock(sl ? state.lastSplitSec : computeHogToHogSplitSec(weightToInitialSpeed(state.aim.weight)));
+  txt(ctx, `WT ${weightToCurlingZone(state.aim.weight).toFixed(1)} / 10`, bx, y + 46, 800, 12, '#E6DAC2', 'left');
+  drawPill(ctx, bx + bw - 104, y + 36, 104, 19, 5, 'rgba(245,206,98,0.18)', 'rgba(245,206,98,0.58)', 1.1);
+  txt(ctx, `⏱ ${split} SPLIT`, bx + bw - 52, y + 46, 900, 13, '#FFE48C');
 
-  // Spin turn badge
-  ctx.beginPath();
-  ctx.roundRect(x + w - 98, y + 11, 86, 22, 6);
-  ctx.fillStyle = 'rgba(245, 206, 98, 0.16)';
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(245, 206, 98, 0.62)';
-  ctx.lineWidth = 1.2;
-  ctx.stroke();
-  ctx.font = font(800, 11.5);
-  ctx.fillStyle = '#F9D66B';
-  ctx.textAlign = 'center';
-  ctx.fillText(state.aim.spinDir > 0 ? 'IN-TURN ↻' : 'OUT-TURN ↺', x + w - 55, y + 22.5);
+  drawPill(ctx, bx, by, bw, bh, 5, '#2B221D');
+  const fw = Math.max(8, bw * state.aim.weight), g = ctx.createLinearGradient(bx, 0, bx + bw, 0);
+  g.addColorStop(0, '#58B09A'); g.addColorStop(0.55, '#F0C248'); g.addColorStop(1, '#E54B38');
+  drawPill(ctx, bx, by, fw, bh, 5, g);
+  ctx.fillStyle = 'rgba(255,255,255,0.24)'; ctx.fillRect(bx + 2, by + 2, Math.max(4, fw - 4), 3.5);
+  ctx.strokeStyle = 'rgba(18,13,10,0.78)'; ctx.lineWidth = 1.8;
+  ctx.beginPath(); for (const f of [0.38, 0.68]) { ctx.moveTo(bx + bw * f, by); ctx.lineTo(bx + bw * f, by + bh); } ctx.stroke();
 
-  const barX = x + 14;
-  const barY = y + 60;
-  const barW = w - 28;
-  const barH = 14;
-  const wtZone = weightToCurlingZone(state.aim.weight).toFixed(1);
-  const splitStr = formatSplitClock(
-    isSliding ? state.lastSplitSec : computeHogToHogSplitSec(weightToInitialSpeed(state.aim.weight)),
-  );
-
-  ctx.font = font(800, 12);
-  ctx.fillStyle = '#E6DAC2';
-  ctx.textAlign = 'left';
-  ctx.fillText(`WT ${wtZone} / 10`, barX, y + 46);
-
-  const splitPillW = 104;
-  const splitPillX = barX + barW - splitPillW;
-  ctx.beginPath();
-  ctx.roundRect(splitPillX, y + 36, splitPillW, 19, 5);
-  ctx.fillStyle = 'rgba(245, 206, 98, 0.18)';
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(245, 206, 98, 0.58)';
-  ctx.lineWidth = 1.1;
-  ctx.stroke();
-  ctx.font = font(900, 13);
-  ctx.fillStyle = '#FFE48C';
-  ctx.textAlign = 'center';
-  ctx.fillText(`⏱ ${splitStr} SPLIT`, splitPillX + splitPillW * 0.5, y + 46);
-
-  // Weight track & gradient bar
-  ctx.beginPath();
-  ctx.roundRect(barX, barY, barW, barH, 5);
-  ctx.fillStyle = '#2B221D';
-  ctx.fill();
-
-  const fillW = Math.max(8, barW * state.aim.weight);
-  const grad = ctx.createLinearGradient(barX, 0, barX + barW, 0);
-  grad.addColorStop(0, '#58B09A');
-  grad.addColorStop(0.55, '#F0C248');
-  grad.addColorStop(1, '#E54B38');
-  ctx.beginPath();
-  ctx.roundRect(barX, barY, fillW, barH, 5);
-  ctx.fillStyle = grad;
-  ctx.fill();
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.24)';
-  ctx.fillRect(barX + 2, barY + 2, Math.max(4, fillW - 4), 3.5);
-
-  ctx.strokeStyle = 'rgba(18, 13, 10, 0.78)';
-  ctx.lineWidth = 1.8;
-  ctx.beginPath();
-  for (const frac of [0.38, 0.68]) {
-    ctx.moveTo(barX + barW * frac, barY);
-    ctx.lineTo(barX + barW * frac, barY + barH);
-  }
-  ctx.stroke();
-
-  if (isSliding) {
-    const sy = y + 81;
-    ctx.beginPath();
-    ctx.roundRect(barX, sy, barW, 7, 3.5);
-    ctx.fillStyle = '#25201D';
-    ctx.fill();
-    ctx.beginPath();
-    ctx.roundRect(barX, sy, Math.max(4, barW * state.sweepEnergy), 7, 3.5);
-    ctx.fillStyle = state.sweepMode === 'curl' ? '#F8C956' : '#9CE4FF';
-    ctx.fill();
-
-    const pillY = y + 94;
-    const pillH = 26;
-    const halfW = (barW - 8) * 0.5;
-    const lineOn = state.isSweeping && state.sweepMode !== 'curl';
-    const curlOn = state.isSweeping && state.sweepMode === 'curl';
-    drawModePill(ctx, barX, pillY, halfW, pillH, 'SPACE · LINE ↑', lineOn, '#9AE6FF', '#12222C', '#BCEEFF');
-    drawModePill(ctx, barX + halfW + 8, pillY, halfW, pillH, 'SHIFT · CURL ↷', curlOn, '#F7C94E', '#24180A', '#FAD97B');
+  if (sl) {
+    drawPill(ctx, bx, y + 81, bw, 7, 3.5, '#25201D');
+    drawPill(ctx, bx, y + 81, Math.max(4, bw * state.sweepEnergy), 7, 3.5, state.sweepMode === 'curl' ? '#F8C956' : '#9CE4FF');
+    const hw = (bw - 8) * 0.5;
+    drawModePill(ctx, bx, y + 94, hw, 26, 'SPACE · LINE ↑', state.isSweeping && state.sweepMode !== 'curl', '#9AE6FF', '#12222C', '#BCEEFF');
+    drawModePill(ctx, bx + hw + 8, y + 94, hw, 26, 'SHIFT · CURL ↷', state.isSweeping && state.sweepMode === 'curl', '#F7C94E', '#24180A', '#FAD97B');
   } else {
-    ctx.font = font(800, 10.5);
-    ctx.fillStyle = '#C9BBA3';
-    ctx.textAlign = 'left';
-    ctx.fillText('2 GUARD', barX + 2, barY + 26);
-    ctx.textAlign = 'center';
-    ctx.fillText('6 DRAW', barX + barW * 0.5, barY + 26);
-    ctx.textAlign = 'right';
-    ctx.fillText('10 PEEL', barX + barW - 2, barY + 26);
-
-    ctx.font = font(800, 10);
-    ctx.fillStyle = '#BFE7F5';
-    ctx.textAlign = 'center';
-    ctx.fillText('SWEEP: [SPACE] LINE · [SHIFT] CURL', barX + barW * 0.5, y + h - 18);
-    ctx.fillStyle = accent;
-    ctx.beginPath();
-    ctx.roundRect(barX, y + h - 7, barW, 3.5, 2);
-    ctx.fill();
+    txt(ctx, '2 GUARD', bx + 2, by + 26, 800, 10.5, '#C9BBA3', 'left');
+    txt(ctx, '6 DRAW', bx + bw * 0.5, by + 26, 800, 10.5, '#C9BBA3');
+    txt(ctx, '10 PEEL', bx + bw - 2, by + 26, 800, 10.5, '#C9BBA3', 'right');
+    txt(ctx, 'SWEEP: [SPACE] LINE · [SHIFT] CURL', bx + bw * 0.5, y + h - 18, 800, 10, '#BFE7F5');
+    drawPill(ctx, bx, y + h - 7, bw, 3.5, 2, acc);
   }
   ctx.restore();
 }
 
 export function drawGoldSeamLegend(ctx, seamCount, currentEnd = 1) {
-  const x = 1236;
-  const y = 142;
-  ctx.save();
-  ctx.textAlign = 'right';
-  ctx.textBaseline = 'middle';
-  if (seamCount > 0) {
-    ctx.font = font(900, 11.5);
-    ctx.fillStyle = 'rgba(130, 76, 6, 0.94)';
-    ctx.fillText(`✦ ${seamCount} KINTSUGI SEAM${seamCount > 1 ? 'S' : ''}`, x, y);
-    ctx.font = font(800, 9.5);
-    ctx.fillStyle = 'rgba(116, 72, 12, 0.84)';
-    ctx.fillText('FAST LANE ICE', x, y + 14);
-  }
-  const wearPct = Math.round((samplePebbleWearFriction(currentEnd) - 1) * 100);
-  ctx.font = font(800, 9.5);
-  ctx.fillStyle = 'rgba(42, 84, 96, 0.82)';
-  ctx.fillText(wearPct <= 0 ? 'KEEN PEBBLE' : `PEBBLE +${wearPct}%`, x, seamCount > 0 ? y + 30 : y);
+  const x = 1004, y = 118, w = 238, h = 52, wear = Math.round((samplePebbleWearFriction(currentEnd) - 1) * 100);
+  ctx.save(); fillLacquerCard(ctx, x, y, w, h, 9, '#E8BA4C');
+  ctx.strokeStyle = '#FFD352'; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(x + 12, y + 20); ctx.lineTo(x + 21, y + 14); ctx.lineTo(x + 29, y + 22); ctx.lineTo(x + 38, y + 15); ctx.stroke();
+  txt(ctx, `GOLD SEAMS (${seamCount}) · FAST LANE`, x + 46, y + 18, 900, 11.5, '#FFE48C', 'left');
+  txt(ctx, `-38% FRIC · -48% CURL · ${wear <= 0 ? 'KEEN ICE' : `PEBBLE +${wear}%`}`, x + 13, y + 37, 800, 10, '#E6D8BC', 'left');
   ctx.restore();
 }
 
 export function drawRuleNotices(ctx, state) {
-  const msg = state.fgzNoticeTimer > 0
-    ? 'FREE GUARD ZONE VIOLATION · GUARD RESTORED'
-    : state.hogNoticeTimer > 0
-      ? 'SHORT OF HOG LINE · STONE REMOVED'
-      : null;
+  const msg = state.fgzNoticeTimer > 0 ? 'FREE GUARD ZONE VIOLATION · GUARD RESTORED' : state.hogNoticeTimer > 0 ? 'SHORT OF HOG LINE · STONE REMOVED' : null;
   if (!msg) return;
-  const w = 400;
-  const h = 36;
-  const x = (SHEET_LAYOUT.canvasWidth - w) * 0.5;
-  const y = SHEET_LAYOUT.iceY + 14;
-  ctx.save();
-  fillLacquerCard(ctx, x, y, w, h, 8, state.fgzNoticeTimer > 0 ? '#FF8C7A' : '#F2C144');
-  ctx.font = font(800, 13);
-  ctx.fillStyle = '#FFF6E2';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(msg, x + w * 0.5, y + h * 0.5 + 0.5);
-  ctx.restore();
+  const w = 400, h = 36, x = (SHEET_LAYOUT.canvasWidth - w) * 0.5, y = SHEET_LAYOUT.iceY + 14;
+  ctx.save(); fillLacquerCard(ctx, x, y, w, h, 8, state.fgzNoticeTimer > 0 ? '#FF8C7A' : '#F2C144');
+  txt(ctx, msg, x + w * 0.5, y + h * 0.5 + 0.5, 800, 13, '#FFF6E2'); ctx.restore();
 }
 
-export function drawBottomControlStrip(ctx, state, isHumanTurn) {
-  let status = '';
-  if (state.phase === MATCH_PHASES.MATCH_OVER) {
-    const w = state.winner;
-    const l = w === TEAMS.VERMILION ? TEAMS.INDIGO : TEAMS.VERMILION;
-    status = `FINAL · ${TEAM_META[w]?.name ?? 'DRAW'} WINS ${state.scores[w]}–${state.scores[l]} · CLICK PLAY AGAIN OR PRESS ENTER`;
-  } else if (state.phase === MATCH_PHASES.END_SUMMARY) {
-    status = 'END COMPLETE · PRESS ENTER OR CLICK NEXT END TO CONTINUE';
-  } else if (state.phase === MATCH_PHASES.SLIDING) {
-    status = 'SLIDING · [SPACE / CLICK] SWEEP LINE (STRAIGHTEN) · [SHIFT] SWEEP CURL (CARVE BREAK)';
-  } else if (!isHumanTurn) {
-    const skip = getRivalSkipById(state.rivalSkipId);
-    status = `AI SKIP (${skip.name} · ${skip.style}) PLANNING SHOT…`;
-  } else {
-    status = 'AIM: MOUSE / [↑↓] · WEIGHT: WHEEL / [W/S] · SPIN: [Q/E] · CALL: [1–5] · [C] CAM · SWEEP: [SPACE] LINE / [SHIFT] CURL';
-  }
-  ctx.save();
-  ctx.font = font(700, 13);
-  ctx.fillStyle = '#ECDFC3';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(status, SHEET_LAYOUT.canvasWidth * 0.5, 777);
-  ctx.restore();
+export function drawBottomControlStrip(ctx, state, isHumanTurn, replayPlaying = false) {
+  let s = 'AIM: MOUSE/[↑↓] · WEIGHT: WHEEL/[W/S] · SPIN: [Q/E] · CALL: [1–5] · [P] POWER PLAY · [C] CAM · [V] REPLAY';
+  if (replayPlaying) s = '▶ INSTANT SHOT REPLAY (0.7× SLOW-MO) · PRESS [V] TO EXIT REPLAY';
+  else if (state.phase === MATCH_PHASES.MATCH_OVER) { const w = state.winner, l = w === TEAMS.VERMILION ? TEAMS.INDIGO : TEAMS.VERMILION; s = `FINAL · ${TEAM_META[w]?.name ?? 'DRAW'} WINS ${state.scores[w]}–${state.scores[l]} · [V] WATCH REPLAY · [ENTER] PLAY AGAIN`; }
+  else if (state.phase === MATCH_PHASES.END_SUMMARY) s = 'END COMPLETE · [V] WATCH REPLAY · [ENTER] NEXT END';
+  else if (state.phase === MATCH_PHASES.SLIDING) s = `${state.isSweeping ? (state.sweepMode === 'curl' ? 'SKIP CALL: "CARVE IT — LET IT CURL!"' : 'SKIP CALL: "HARD! HARD! HOLD THE LINE!"') : 'SLIDING · [SPACE] SWEEP LINE · [SHIFT] SWEEP CURL'}  ·  [C] CAM  ·  [V] REPLAY`;
+  else if (!isHumanTurn) { const sk = getRivalSkipById(state.rivalSkipId); s = `AI SKIP (${sk.name} · ${sk.style}) READING THE GOLD SEAMS…`; }
+  ctx.save(); txt(ctx, s, SHEET_LAYOUT.canvasWidth * 0.5, 777, 700, 12.5, '#ECDFC3'); ctx.restore();
 }
 
-export function drawSummaryOverlay(ctx, state, cameraMode = 'full') {
+export function drawSummaryOverlay(ctx, state, cam = 'full') {
   if (state.phase !== MATCH_PHASES.END_SUMMARY && state.phase !== MATCH_PHASES.MATCH_OVER) return;
+  const fin = state.phase === MATCH_PHASES.MATCH_OVER, z = cam !== 'full';
+  const x = z ? 44 : 56, y = z ? 168 : 196, w = z ? 332 : 310, h = z ? 392 : 326, cx = x + w * 0.5;
+  ctx.save(); fillLacquerCard(ctx, x, y, w, h, 14, '#F0C552');
+  drawPill(ctx, x + 7, y + 7, w - 14, h - 14, 10, null, 'rgba(240,197,82,0.30)', 1.2);
+  txt(ctx, fin ? `✦ ${state.bonspielStage || 'MATCH COMPLETE'} ✦` : `END ${state.currentEnd} RESULT`, cx, y + 34, 900, z ? 15 : 13, '#F2CA60');
 
-  const isFinal = state.phase === MATCH_PHASES.MATCH_OVER;
-  const zoomed = cameraMode !== 'full';
-  const x = zoomed ? 44 : 56;
-  const y = zoomed ? 198 : 212;
-  const w = zoomed ? 332 : 310;
-  const h = zoomed ? 348 : 294;
-
-  ctx.save();
-  fillLacquerCard(ctx, x, y, w, h, 14, '#F0C552');
-  ctx.beginPath();
-  ctx.roundRect(x + 7, y + 7, w - 14, h - 14, 10);
-  ctx.strokeStyle = 'rgba(240, 197, 82, 0.30)';
-  ctx.lineWidth = 1.2;
-  ctx.stroke();
-
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font = font(zoomed ? 900 : 800, zoomed ? 15.5 : 13);
-  ctx.fillStyle = '#F2CA60';
-  ctx.fillText(isFinal ? '✦ MATCH COMPLETE ✦' : `END ${state.currentEnd} RESULT`, x + w * 0.5, y + (zoomed ? 38 : 34));
-
-  if (isFinal) {
-    const winTeam = state.winner;
-    const loseTeam = winTeam === TEAMS.VERMILION ? TEAMS.INDIGO : TEAMS.VERMILION;
-    ctx.font = font(900, zoomed ? 34 : 28);
-    ctx.fillStyle = winTeam === TEAMS.VERMILION ? '#FF9486' : '#96CAFF';
-    ctx.fillText(`${TEAM_META[winTeam].name} WINS`, x + w * 0.5, y + (zoomed ? 88 : 74));
-    ctx.font = font(900, zoomed ? 52 : 40);
-    ctx.fillStyle = '#FFF9EC';
-    ctx.fillText(`${state.scores[winTeam]} – ${state.scores[loseTeam]}`, x + w * 0.5, y + (zoomed ? 148 : 122));
+  if (fin) {
+    const wt = state.winner, lt = wt === TEAMS.VERMILION ? TEAMS.INDIGO : TEAMS.VERMILION;
+    txt(ctx, `${TEAM_META[wt].name} WINS`, cx, y + 78, 900, z ? 34 : 28, wt === TEAMS.VERMILION ? '#FF9486' : '#96CAFF');
+    txt(ctx, `${state.scores[wt]} – ${state.scores[lt]}`, cx, y + 132, 900, z ? 52 : 40, '#FFF9EC');
   } else {
-    const res = state.lastEndResult;
-    ctx.font = font(900, zoomed ? 30 : 26);
-    ctx.fillStyle = res?.scoringTeam
-      ? res.scoringTeam === TEAMS.VERMILION ? '#FF9486' : '#96CAFF'
-      : '#EFE6D5';
-    ctx.fillText(res?.scoringTeam ? `${TEAM_META[res.scoringTeam].name} +${res.points}` : 'BLANK END (0–0)', x + w * 0.5, y + 86);
-    ctx.font = font(700, 15.5);
-    ctx.fillStyle = '#E4D6BC';
-    ctx.fillText(`NEXT HAMMER: ${TEAM_META[state.hammer].name}`, x + w * 0.5, y + 128);
+    const r = state.lastEndResult;
+    txt(ctx, r?.scoringTeam ? `${TEAM_META[r.scoringTeam].name} +${r.points}` : 'BLANK END (0–0)', cx, y + 84, 900, z ? 30 : 26, r?.scoringTeam ? (r.scoringTeam === TEAMS.VERMILION ? '#FF9486' : '#96CAFF') : '#EFE6D5');
+    txt(ctx, `NEXT HAMMER: ${TEAM_META[state.hammer].name}`, cx, y + 124, 700, 15, '#E4D6BC');
   }
-
-  ctx.font = font(zoomed ? 900 : 800, zoomed ? 15.5 : 13);
-  ctx.fillStyle = '#F4CE6A';
-  ctx.fillText(`GOLD SEAMS FORGED: ${state.seams.length}`, x + w * 0.5, y + (zoomed ? 202 : 168));
-
-  if (state.lastEndResult?.countingStones?.length > 0) {
-    const closestCm = Math.round(state.lastEndResult.countingStones[0].distance * 100);
-    ctx.font = font(zoomed ? 800 : 700, zoomed ? 14.5 : 12);
-    ctx.fillStyle = '#E8DFCC';
-    ctx.fillText(`CLOSEST #1 · ${closestCm} cm TO BUTTON`, x + w * 0.5, y + (zoomed ? 232 : 194));
+  txt(ctx, `GOLD SEAMS FORGED: ${state.seams.length}`, cx, y + 178, 900, z ? 14.5 : 13, '#F4CE6A');
+  if (state.lastEndResult?.countingStones?.length > 0) txt(ctx, `CLOSEST #1 · ${Math.round(state.lastEndResult.countingStones[0].distance * 100)} cm TO BUTTON`, cx, y + 204, 800, z ? 14 : 12, '#E8DFCC');
+  if (fin && state.earnedMedals?.length > 0) {
+    const ms = state.earnedMedals.slice(0, 3), cw = Math.floor((w - 40) / ms.length) - 5;
+    ms.forEach((m, i) => { const mx = x + 20 + i * (cw + 7); drawPill(ctx, mx, y + 230, cw, 24, 5, 'rgba(246,202,78,0.16)', 'rgba(246,202,78,0.62)', 1.1); txt(ctx, `★ ${m.name}`, mx + cw * 0.5, y + 242.5, 800, 9.5, '#FFE48C'); });
   }
+  const b = z ? { x: x + 32, y: y + h - 114, width: w - 64, height: 48 } : SUMMARY_BUTTON_RECT;
+  const bg = ctx.createLinearGradient(b.x, b.y, b.x, b.y + b.height); bg.addColorStop(0, '#F7CE59'); bg.addColorStop(1, '#D8A332');
+  drawPill(ctx, b.x, b.y, b.width, b.height, 10, bg, '#FFF5CC', 2.2);
+  txt(ctx, fin ? 'PLAY AGAIN' : 'NEXT END', b.x + b.width * 0.5, b.y + b.height * 0.5 + 1, 900, z ? 20 : 18, '#1B1410');
 
-  const b = zoomed ? { x: x + 32, y: y + h - 74, width: w - 64, height: 52 } : SUMMARY_BUTTON_RECT;
-  const bg = ctx.createLinearGradient(b.x, b.y, b.x, b.y + b.height);
-  bg.addColorStop(0, '#F7CE59');
-  bg.addColorStop(1, '#D8A332');
-  ctx.beginPath();
-  ctx.roundRect(b.x, b.y, b.width, b.height, 10);
-  ctx.fillStyle = bg;
-  ctx.fill();
-  ctx.lineWidth = 2.2;
-  ctx.strokeStyle = '#FFF5CC';
-  ctx.stroke();
-
-  ctx.font = font(900, zoomed ? 22 : 18);
-  ctx.fillStyle = '#1B1410';
-  ctx.fillText(isFinal ? 'PLAY AGAIN' : 'NEXT END', b.x + b.width * 0.5, b.y + b.height * 0.5 + 1);
+  const rb = z ? { x: x + 32, y: y + h - 56, width: w - 64, height: 36 } : { x: b.x, y: b.y + 56, width: b.width, height: 34 };
+  drawPill(ctx, rb.x, rb.y, rb.width, rb.height, 8, 'rgba(154,230,255,0.14)', 'rgba(154,230,255,0.62)', 1.4);
+  txt(ctx, '▶ WATCH SHOT REPLAY [V]', rb.x + rb.width * 0.5, rb.y + rb.height * 0.5 + 0.5, 800, 14, '#D2F4FF');
   ctx.restore();
 }
 
 function drawModePill(ctx, x, y, w, h, label, active, color, darkText, idleText) {
-  ctx.beginPath();
-  ctx.roundRect(x, y, w, h, 6);
-  ctx.fillStyle = active ? color : `${color}20`;
-  ctx.fill();
-  ctx.strokeStyle = active ? '#FFFFFF' : `${color}88`;
-  ctx.lineWidth = active ? 1.8 : 1.1;
-  ctx.stroke();
-  ctx.font = font(900, 11.5);
-  ctx.fillStyle = active ? darkText : idleText;
-  ctx.textAlign = 'center';
-  ctx.fillText(label, x + w * 0.5, y + h * 0.5 + 0.5);
+  drawPill(ctx, x, y, w, h, 6, active ? color : `${color}20`, active ? '#FFFFFF' : `${color}88`, active ? 1.8 : 1.1);
+  txt(ctx, label, x + w * 0.5, y + h * 0.5 + 0.5, 900, 11.5, active ? darkText : idleText);
 }
 
-function drawZoomTelemetryPill(ctx, state, cameraMode) {
-  const isSliding = state.phase === MATCH_PHASES.SLIDING;
-  const shotCall = isSliding ? state.lastShotCall : classifyShotCall(state.aim.weight).call;
-  const wtZone = weightToCurlingZone(state.aim.weight).toFixed(1);
-  const splitStr = formatSplitClock(
-    isSliding ? state.lastSplitSec : computeHogToHogSplitSec(weightToInitialSpeed(state.aim.weight)),
-  );
-  const camTag = cameraMode === 'impact' ? 'IMPACT CAM' : cameraMode === 'seam' ? 'SEAM CAM' : 'HOUSE CAM';
-
-  const x = 42;
-  const y = 650;
-  const w = 446;
-  const h = 68;
-  ctx.save();
-  fillLacquerCard(ctx, x, y, w, h, 11, '#E6B74E');
-  ctx.font = font(900, 21);
-  ctx.fillStyle = '#FFE48C';
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(`${camTag} · ${shotCall}`, x + 16, y + 24);
-  ctx.font = font(800, 15.5);
-  ctx.fillStyle = '#F5ECDA';
-  ctx.fillText(`WT ${wtZone}/10  ·  ⏱ ${splitStr} SPLIT  ·  [C] VIEW`, x + 16, y + 49);
+function drawZoomTelemetryPill(ctx, state, cam) {
+  const sl = state.phase === MATCH_PHASES.SLIDING, call = sl ? state.lastShotCall : classifyShotCall(state.aim.weight).call;
+  const wt = weightToCurlingZone(state.aim.weight).toFixed(1), sp = formatSplitClock(sl ? state.lastSplitSec : computeHogToHogSplitSec(weightToInitialSpeed(state.aim.weight)));
+  const rink = getHeritageRinkById(state.rinkId);
+  const title = state.activePuzzle ? `SHOT BOOK #${String(state.activePuzzle.id).padStart(2, '0')}/18 · ${rink.shortName}` : state.bonspielStage ? `${state.bonspielStage} · ${rink.shortName}` : `${cam.toUpperCase()} CAM · ${call}`;
+  ctx.save(); fillLacquerCard(ctx, 42, 650, 472, 68, 11, '#E6B74E');
+  txt(ctx, title, 58, 674, 900, 20.5, '#FFE48C', 'left');
+  txt(ctx, `${call} · WT ${wt}/10 · ⏱ ${sp} · [C] CAM`, 58, 699, 800, 15, '#F5ECDA', 'left');
   ctx.restore();
-}
-
-function fillLacquerCard(ctx, x, y, w, h, radius, borderColor) {
-  ctx.beginPath();
-  ctx.roundRect(x + 3, y + 5, w, h, radius);
-  ctx.fillStyle = 'rgba(10, 22, 30, 0.34)';
-  ctx.fill();
-  const grad = ctx.createLinearGradient(x, y, x, y + h);
-  grad.addColorStop(0, 'rgba(38, 29, 24, 0.96)');
-  grad.addColorStop(1, 'rgba(18, 14, 11, 0.96)');
-  ctx.beginPath();
-  ctx.roundRect(x, y, w, h, radius);
-  ctx.fillStyle = grad;
-  ctx.fill();
-  ctx.lineWidth = 2.0;
-  ctx.strokeStyle = borderColor;
-  ctx.stroke();
-  ctx.strokeStyle = 'rgba(255, 242, 206, 0.16)';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(x + radius, y + 1.5);
-  ctx.lineTo(x + w - radius, y + 1.5);
-  ctx.stroke();
 }

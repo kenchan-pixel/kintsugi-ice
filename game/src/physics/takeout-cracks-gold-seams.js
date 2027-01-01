@@ -1,106 +1,51 @@
-// Heavy take-outs fracture the ice at impact and repair it instantly into golden Kintsugi seams.
-// Capped at 3 new seams per end; older ends fade gracefully to ~40% champagne gold to keep the ice crisp.
+// Heavy take-outs fracture the ice into golden Kintsugi seams (capped at 3 new per end; older ends fade gracefully).
 
 import { SHEET_LAYOUT } from '../sheet-geometry.js';
 
-export const KINTSUGI_CRACK_RULES = Object.freeze({
-  heavyImpactThreshold: 1.72,
-  maxNewSeamsPerEnd: 3,
-  maxTotalSeams: 8,
-  minSeamSpacingMeters: 0.55,
-  oldEndOpacity: 0.68,
-});
+export const KINTSUGI_CRACK_RULES = Object.freeze({ heavyImpactThreshold: 1.72, maxNewSeamsPerEnd: 3, maxTotalSeams: 8, minSeamSpacingMeters: 0.55, oldEndOpacity: 0.68 });
 
-export function maybeCrackGoldSeam(seams, impact, currentEnd, endNewCount, seedCounter) {
-  if (impact.impactSpeed < KINTSUGI_CRACK_RULES.heavyImpactThreshold) return null;
-  if (endNewCount >= KINTSUGI_CRACK_RULES.maxNewSeamsPerEnd) return null;
-
-  for (let i = 0; i < seams.length; i += 1) {
-    const mid = seams[i].points[Math.floor(seams[i].points.length / 2)];
-    if (Math.hypot(mid.x - impact.x, mid.y - impact.y) < KINTSUGI_CRACK_RULES.minSeamSpacingMeters) {
-      return null;
-    }
+export function maybeCrackGoldSeam(seams, imp, currentEnd, endNewCount, seed) {
+  if (imp.impactSpeed < KINTSUGI_CRACK_RULES.heavyImpactThreshold || endNewCount >= KINTSUGI_CRACK_RULES.maxNewSeamsPerEnd) return null;
+  for (const s of seams) {
+    const m = s.points[Math.floor(s.points.length / 2)];
+    if (Math.hypot(m.x - imp.x, m.y - imp.y) < KINTSUGI_CRACK_RULES.minSeamSpacingMeters) return null;
   }
-
-  const rawDx = impact.nx * 0.72 + 0.45;
-  const rawDy = impact.ny * 0.72 + (deterministicHash(seedCounter + 19) - 0.5) * 0.28;
-  const len = 1.38 + Math.min(0.70, (impact.impactSpeed - KINTSUGI_CRACK_RULES.heavyImpactThreshold) * 0.38);
-  const points = buildFracturePolyline(impact.x, impact.y, rawDx, rawDy, len, seedCounter);
-
-  const branchRoot = points[1];
-  const branchAngle = Math.atan2(rawDy, rawDx) + (deterministicHash(seedCounter + 91) > 0.5 ? 0.62 : -0.62);
-  const branchTip = clampToPlayableIce(
-    branchRoot.x + Math.cos(branchAngle) * 0.40,
-    branchRoot.y + Math.sin(branchAngle) * 0.40,
-  );
-
-  const seam = {
-    id: `seam-${currentEnd}-${seedCounter}`,
-    bornEnd: currentEnd,
-    points,
-    spur: [branchRoot, branchTip],
-    impactX: impact.x,
-    impactY: impact.y,
-    impactSpeed: impact.impactSpeed,
-    ageSec: 0,
-    isFresh: true,
-    laneStrength: 1.0,
-    labelTimer: 3.4,
-  };
-
+  const dx = imp.nx * 0.72 + 0.45, dy = imp.ny * 0.72 + (hash01(seed + 19) - 0.5) * 0.28;
+  const len = 1.38 + Math.min(0.70, (imp.impactSpeed - KINTSUGI_CRACK_RULES.heavyImpactThreshold) * 0.38);
+  const points = buildFracturePolyline(imp.x, imp.y, dx, dy, len, seed);
+  const root = points[1], ang = Math.atan2(dy, dx) + (hash01(seed + 91) > 0.5 ? 0.62 : -0.62);
+  const seam = { id: `seam-${currentEnd}-${seed}`, bornEnd: currentEnd, points, spur: [root, clampIce(root.x + Math.cos(ang) * 0.40, root.y + Math.sin(ang) * 0.40)], impactX: imp.x, impactY: imp.y, impactSpeed: imp.impactSpeed, ageSec: 0, isFresh: true, laneStrength: 1, labelTimer: 3.4 };
   seams.push(seam);
-  if (seams.length > KINTSUGI_CRACK_RULES.maxTotalSeams) {
-    seams.shift();
-  }
+  if (seams.length > KINTSUGI_CRACK_RULES.maxTotalSeams) seams.shift();
   return seam;
 }
 
-export function buildFracturePolyline(originX, originY, dirX, dirY, lengthMeters, seed) {
-  const norm = Math.hypot(dirX, dirY) || 1;
-  const ux = dirX / norm;
-  const uy = dirY / norm;
-  const px = -uy;
-  const py = ux;
-
-  const segments = 4;
-  const startOffset = -lengthMeters * 0.32;
-  const pts = [];
-  for (let i = 0; i <= segments; i += 1) {
-    const frac = i / segments;
-    const along = startOffset + frac * lengthMeters;
-    const jitter = i === 0 || i === segments ? 0 : (deterministicHash(seed + i * 37) - 0.5) * 0.22;
-    const pt = clampToPlayableIce(originX + ux * along + px * jitter, originY + uy * along + py * jitter);
-    pts.push(pt);
+export function buildFracturePolyline(ox, oy, dx, dy, len, seed) {
+  const n = Math.hypot(dx, dy) || 1, ux = dx / n, uy = dy / n, pts = [];
+  for (let i = 0; i <= 4; i += 1) {
+    const along = -len * 0.32 + (i / 4) * len, jit = i === 0 || i === 4 ? 0 : (hash01(seed + i * 37) - 0.5) * 0.22;
+    pts.push(clampIce(ox + ux * along - uy * jit, oy + uy * along + ux * jit));
   }
   return pts;
 }
 
 export function ageSeamsForNextEnd(seams, nextEnd) {
-  for (let i = 0; i < seams.length; i += 1) {
-    const seam = seams[i];
-    const endsOld = Math.max(0, nextEnd - seam.bornEnd);
-    seam.isFresh = endsOld === 0;
-    seam.labelTimer = 0;
-    seam.laneStrength = endsOld === 0 ? 1.0 : Math.max(0.78, 1.0 - endsOld * 0.06);
+  for (const s of seams) {
+    const age = Math.max(0, nextEnd - s.bornEnd);
+    s.isFresh = age === 0; s.labelTimer = 0; s.laneStrength = age === 0 ? 1 : Math.max(0.78, 1 - age * 0.06);
   }
 }
 
 export function getSeamVisualOpacity(seam, currentEnd) {
-  const endsOld = Math.max(0, currentEnd - seam.bornEnd);
-  if (endsOld === 0) return 1.0;
-  return Math.max(0.45, KINTSUGI_CRACK_RULES.oldEndOpacity - (endsOld - 1) * 0.04);
+  const age = Math.max(0, currentEnd - seam.bornEnd);
+  return age === 0 ? 1 : Math.max(0.45, KINTSUGI_CRACK_RULES.oldEndOpacity - (age - 1) * 0.04);
 }
 
-function deterministicHash(seed) {
+function hash01(seed) {
   let x = (seed | 0) ^ 0x9e3779b9;
   x = Math.imul(x ^ (x >>> 16), 0x85ebca6b);
   x = Math.imul(x ^ (x >>> 13), 0xc2b2ae35);
   return ((x ^ (x >>> 16)) >>> 0) / 4294967295;
 }
 
-function clampToPlayableIce(x, y) {
-  return {
-    x: Math.max(SHEET_LAYOUT.hogX + 0.15, Math.min(SHEET_LAYOUT.backX - 0.1, x)),
-    y: Math.max(-SHEET_LAYOUT.halfWidth + 0.18, Math.min(SHEET_LAYOUT.halfWidth - 0.18, y)),
-  };
-}
+const clampIce = (x, y) => ({ x: Math.max(SHEET_LAYOUT.hogX + 0.15, Math.min(SHEET_LAYOUT.backX - 0.1, x)), y: Math.max(-SHEET_LAYOUT.halfWidth + 0.18, Math.min(SHEET_LAYOUT.halfWidth - 0.18, y)) });

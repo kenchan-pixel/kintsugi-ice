@@ -1,55 +1,22 @@
-// Directional sweeping controls: hold Space or Left Mouse for LINE sweep (straighten + carry),
-// or hold Shift for CURL sweep (carve extra late break).
+// Directional sweeping controls: Space/LMB for LINE sweep (straighten + carry), Shift for CURL sweep (late break).
 
 import { MATCH_PHASES } from '../rules/match-ends.js';
 
 export function createSweepControls(canvas, getState) {
-  let pointerHeld = false;
-  let lineKeyHeld = false;
-  let curlKeyHeld = false;
-  let releaseGuard = false;
-
-  canvas.addEventListener('mousedown', (ev) => {
-    if (ev.button !== 0) return;
-    if (getState().phase === MATCH_PHASES.SLIDING) {
-      pointerHeld = true;
-    } else {
-      releaseGuard = true;
-    }
-  });
-
-  window.addEventListener('mouseup', () => {
-    pointerHeld = false;
-    releaseGuard = false;
-  });
-
+  let ptr = false, line = false, curl = false, guard = false;
+  canvas.addEventListener('mousedown', (ev) => { if (ev.button !== 0) return; if (getState().phase === MATCH_PHASES.SLIDING) ptr = true; else guard = true; });
+  window.addEventListener('mouseup', () => { ptr = false; guard = false; });
   window.addEventListener('keydown', (ev) => {
     if (getState().phase !== MATCH_PHASES.SLIDING) return;
-    if (ev.code === 'Space') {
-      ev.preventDefault();
-      lineKeyHeld = true;
-    } else if (ev.code === 'ShiftLeft' || ev.code === 'ShiftRight') {
-      curlKeyHeld = true;
-    }
+    if (ev.code === 'Space') { ev.preventDefault(); line = true; }
+    else if (ev.code === 'ShiftLeft' || ev.code === 'ShiftRight') curl = true;
   });
-
   window.addEventListener('keyup', (ev) => {
-    if (ev.code === 'Space') lineKeyHeld = false;
-    if (ev.code === 'ShiftLeft' || ev.code === 'ShiftRight') curlKeyHeld = false;
+    if (ev.code === 'Space') line = false;
+    if (ev.code === 'ShiftLeft' || ev.code === 'ShiftRight') curl = false;
   });
-
   return {
-    getSweepMode() {
-      if (getState().phase !== MATCH_PHASES.SLIDING) return null;
-      if (curlKeyHeld) return 'curl';
-      if (lineKeyHeld || (pointerHeld && !releaseGuard)) return 'line';
-      return null;
-    },
-    reset() {
-      pointerHeld = false;
-      lineKeyHeld = false;
-      curlKeyHeld = false;
-      releaseGuard = false;
-    },
+    getSweepMode: () => (getState().phase !== MATCH_PHASES.SLIDING ? null : curl ? 'curl' : (line || (ptr && !guard)) ? 'line' : null),
+    reset() { ptr = false; line = false; curl = false; guard = false; },
   };
 }

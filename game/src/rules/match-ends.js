@@ -14,72 +14,32 @@ import { deliveryOrderForEnd, determineNextHammer } from './hammer-to-scoreless-
 import { captureFreeGuardSnapshot, enforceFreeGuardZone } from './free-guard-zone.js';
 import { enforceHogLineRule, isStonePastBounds } from './hog-line-and-bounds.js';
 import { classifyCurlingShotCall } from './shot-call-weights.js';
+import { getHeritageRinkById } from './heritage-rinks.js';
+import { gradeDeliveredShot } from './power-play-and-grading.js';
 
-export const MATCH_PHASES = Object.freeze({
-  AIM: 'aim',
-  SLIDING: 'sliding',
-  END_SUMMARY: 'end_summary',
-  MATCH_OVER: 'match_over',
-});
-
+export const MATCH_PHASES = Object.freeze({ AIM: 'aim', SLIDING: 'sliding', END_SUMMARY: 'end_summary', MATCH_OVER: 'match_over' });
 export const STONES_PER_TEAM = 8;
 
-export function createMatchState(options = {}) {
-  const totalEnds = options.totalEnds ?? 8;
-  const stonesPerTeam = options.stonesPerTeam ?? STONES_PER_TEAM;
-  const initialHammer = options.initialHammer ?? TEAMS.INDIGO;
-  const mode = options.mode ?? 'ai';
-  const defaultWeight = 0.45;
-
+export function createMatchState(o = {}) {
+  const w = 0.45;
   return {
-    mode,
-    rivalSkipId: options.rivalSkipId ?? 'kenji',
-    humanTeam: options.humanTeam ?? TEAMS.INDIGO,
-    totalEnds,
-    stonesPerTeam,
-    currentEnd: 1,
-    isExtraEnd: false,
-    hammer: initialHammer,
-    scores: {
-      [TEAMS.VERMILION]: 0,
-      [TEAMS.INDIGO]: 0,
-    },
-    endHistory: [],
-    deliveryIndex: 0,
-    phase: MATCH_PHASES.AIM,
-    stones: [],
-    seams: [],
-    endNewSeams: 0,
-    seamSeedCounter: options.seed ? options.seed * 97 : 101,
-    activeStoneId: null,
-    brushTrail: [],
-    unsweptGhostPath: [],
-    sparks: [],
-    fgzSnapshot: null,
-    fgzNoticeTimer: 0,
-    hogNoticeTimer: 0,
-    lastEndResult: null,
-    sweepEnergy: 1.0,
-    isSweeping: false,
-    sweepMode: null,
-    sweepTimeSec: 0,
-    aim: {
-      offsetY: 0,
-      angleRad: -0.055,
-      weight: defaultWeight,
-      spinDir: 1,
-    },
-    lastShotCall: 'DRAW',
-    lastWeightLabel: '5.1',
-    lastSplitSec: computeHogToHogSplitSec(weightToInitialSpeed(defaultWeight)),
-    winner: null,
-    nextStoneUid: 1,
-    matchTimeSec: 0,
+    mode: o.mode ?? 'ai', rinkId: o.rinkId ?? 'kyoto', rivalSkipId: o.rivalSkipId ?? 'kenji',
+    bonspielStage: o.bonspielStage ?? null, activePuzzle: o.activePuzzle ?? null, earnedMedals: [],
+    humanTeam: o.humanTeam ?? TEAMS.INDIGO, totalEnds: o.totalEnds ?? 8, stonesPerTeam: o.stonesPerTeam ?? STONES_PER_TEAM,
+    currentEnd: 1, isExtraEnd: false, hammer: o.initialHammer ?? TEAMS.INDIGO,
+    scores: { [TEAMS.VERMILION]: 0, [TEAMS.INDIGO]: 0 }, endHistory: [], deliveryIndex: 0, phase: MATCH_PHASES.AIM,
+    stones: [], seams: [], endNewSeams: 0, seamSeedCounter: o.seed ? o.seed * 97 : 101,
+    activeStoneId: null, brushTrail: [], unsweptGhostPath: [], sparks: [],
+    fgzSnapshot: null, fgzNoticeTimer: 0, hogNoticeTimer: 0, lastEndResult: null,
+    sweepEnergy: 1, isSweeping: false, sweepMode: null, sweepTimeSec: 0,
+    aim: { offsetY: 0, angleRad: -0.055, weight: w, spinDir: 1 },
+    lastShotCall: 'DRAW', lastWeightLabel: '5.1', lastSplitSec: computeHogToHogSplitSec(weightToInitialSpeed(w)),
+    lastShotGrade: null, powerPlayUsed: {}, powerPlayActiveEnd: null, winner: null, nextStoneUid: 1, matchTimeSec: 0,
   };
 }
 
 export function weightToInitialSpeed(weight) {
-  const w = Math.max(0.05, Math.min(1.0, weight));
+  const w = Math.max(0.05, Math.min(1, weight));
   return 1.32 + w * 1.12 + w * w * 1.32;
 }
 
@@ -95,82 +55,49 @@ export function getThrowingTeam(state) {
 
 export function getRemainingStones(state) {
   const { firstTeam, secondTeam } = deliveryOrderForEnd(state.hammer);
-  const firstThrown = Math.ceil(state.deliveryIndex / 2);
-  const secondThrown = Math.floor(state.deliveryIndex / 2);
   return {
-    [firstTeam]: Math.max(0, state.stonesPerTeam - firstThrown),
-    [secondTeam]: Math.max(0, state.stonesPerTeam - secondThrown),
+    [firstTeam]: Math.max(0, state.stonesPerTeam - Math.ceil(state.deliveryIndex / 2)),
+    [secondTeam]: Math.max(0, state.stonesPerTeam - Math.floor(state.deliveryIndex / 2)),
   };
 }
 
 export function createDeliveredStone(state, team, offsetY, angleRad, weight, spinDir) {
-  const speed = weightToInitialSpeed(weight);
-  const clampedY = Math.max(-1.25, Math.min(1.25, offsetY));
+  const spd = weightToInitialSpeed(weight), y = Math.max(-1.25, Math.min(1.25, offsetY));
   return {
-    id: state.nextStoneUid++,
-    team,
-    x: SHEET_LAYOUT.deliveryX,
-    y: clampedY,
-    vx: Math.cos(angleRad) * speed,
-    vy: Math.sin(angleRad) * speed,
-    spinDir,
-    omega: spinDir * CURL_PHYSICS_PARAMS.handleVisualSpinRate,
-    angle: spinDir > 0 ? -0.55 : 0.55,
-    active: true,
-    onSeam: false,
-    goldCharge: 0,
-    trail: [{ x: SHEET_LAYOUT.deliveryX, y: clampedY }],
+    id: state.nextStoneUid++, team, x: SHEET_LAYOUT.deliveryX, y,
+    vx: Math.cos(angleRad) * spd, vy: Math.sin(angleRad) * spd,
+    spinDir, omega: spinDir * CURL_PHYSICS_PARAMS.handleVisualSpinRate, angle: spinDir > 0 ? -0.55 : 0.55,
+    active: true, onSeam: false, goldCharge: 0, trail: [{ x: SHEET_LAYOUT.deliveryX, y }],
   };
 }
 
-export function simulateUnsweptTrajectory(seams, offsetY, angleRad, weight, spinDir, maxSteps = 1050, currentEnd = 1) {
-  const speed = weightToInitialSpeed(weight);
-  const pebbleMult = samplePebbleWearFriction(currentEnd);
-  const ghost = {
-    x: SHEET_LAYOUT.deliveryX,
-    y: Math.max(-1.25, Math.min(1.25, offsetY)),
-    vx: Math.cos(angleRad) * speed,
-    vy: Math.sin(angleRad) * speed,
-    spinDir,
-    omega: spinDir * CURL_PHYSICS_PARAMS.handleVisualSpinRate,
-    angle: 0,
-  };
-  const dt = SHEET_LAYOUT.fixedStep;
-  const path = [{ x: ghost.x, y: ghost.y, onSeam: false }];
+export function simulateUnsweptTrajectory(seams, offsetY, angleRad, weight, spinDir, maxSteps = 1050, currentEnd = 1, rinkId = 'kyoto') {
+  const spd = weightToInitialSpeed(weight), rink = getHeritageRinkById(rinkId);
+  const pebble = 1 + (samplePebbleWearFriction(currentEnd) - 1) * rink.pebbleWearScale;
+  const g = { x: SHEET_LAYOUT.deliveryX, y: Math.max(-1.25, Math.min(1.25, offsetY)), vx: Math.cos(angleRad) * spd, vy: Math.sin(angleRad) * spd, spinDir, omega: spinDir * CURL_PHYSICS_PARAMS.handleVisualSpinRate, angle: 0 };
+  const dt = SHEET_LAYOUT.fixedStep, path = [{ x: g.x, y: g.y, onSeam: false }];
   for (let step = 0; step < maxSteps; step += 1) {
-    const seamSample = sampleSeamFastLane(ghost.x, ghost.y, seams);
-    applySeamLaneGuidance(ghost, seamSample, dt);
-    applyCurlFromRotation(ghost, dt, seamSample.curlMult);
-    const moving = applySlideFriction(ghost, dt, seamSample.frictionMult * pebbleMult);
-    ghost.x += ghost.vx * dt;
-    ghost.y += ghost.vy * dt;
-    if (step % 6 === 0 || !moving) {
-      path.push({ x: ghost.x, y: ghost.y, onSeam: seamSample.onSeam });
-    }
-    if (!moving || isStonePastBounds(ghost)) break;
+    const sm = sampleSeamFastLane(g.x, g.y, seams);
+    applySeamLaneGuidance(g, sm, dt);
+    applyCurlFromRotation(g, dt, sm.curlMult * rink.curlScale);
+    const moving = applySlideFriction(g, dt, sm.frictionMult * pebble * rink.frictionScale);
+    g.x += g.vx * dt; g.y += g.vy * dt;
+    if (step % 6 === 0 || !moving) path.push({ x: g.x, y: g.y, onSeam: sm.onSeam });
+    if (!moving || isStonePastBounds(g)) break;
   }
   return path;
 }
 
 export function launchStone(state, offsetY, angleRad, weight, spinDir) {
   if (state.phase !== MATCH_PHASES.AIM) return null;
-  const team = getThrowingTeam(state);
-  const shotMeta = classifyShotCall(weight);
-  state.lastShotCall = shotMeta.call;
-  state.lastWeightLabel = shotMeta.label;
+  const team = getThrowingTeam(state), meta = classifyShotCall(weight);
+  state.lastShotCall = meta.call; state.lastWeightLabel = meta.label;
   state.lastSplitSec = computeHogToHogSplitSec(weightToInitialSpeed(weight));
   state.fgzSnapshot = captureFreeGuardSnapshot(state.stones, team, state.deliveryIndex);
-  state.unsweptGhostPath = simulateUnsweptTrajectory(state.seams, offsetY, angleRad, weight, spinDir, 1050, state.currentEnd);
-  state.brushTrail = [];
-  state.sweepEnergy = 1.0;
-  state.isSweeping = false;
-  state.sweepMode = null;
-
+  state.unsweptGhostPath = simulateUnsweptTrajectory(state.seams, offsetY, angleRad, weight, spinDir, 1050, state.currentEnd, state.rinkId);
+  state.brushTrail = []; state.sweepEnergy = 1; state.isSweeping = false; state.sweepMode = null;
   const stone = createDeliveredStone(state, team, offsetY, angleRad, weight, spinDir);
-  state.stones.push(stone);
-  state.activeStoneId = stone.id;
-  state.deliveryIndex += 1;
-  state.phase = MATCH_PHASES.SLIDING;
+  state.stones.push(stone); state.activeStoneId = stone.id; state.deliveryIndex += 1; state.phase = MATCH_PHASES.SLIDING;
   return stone;
 }
 
@@ -178,78 +105,45 @@ export function stepMatchPhysics(state, dt, sweepingInput, callbacks = {}) {
   state.matchTimeSec += dt;
   if (state.fgzNoticeTimer > 0) state.fgzNoticeTimer = Math.max(0, state.fgzNoticeTimer - dt);
   if (state.hogNoticeTimer > 0) state.hogNoticeTimer = Math.max(0, state.hogNoticeTimer - dt);
-
   for (let i = state.sparks.length - 1; i >= 0; i -= 1) {
     const p = state.sparks[i];
-    p.x += p.vx * dt;
-    p.y += p.vy * dt;
-    p.vx *= 0.94;
-    p.vy *= 0.94;
-    p.life -= dt;
+    p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.94; p.vy *= 0.94; p.life -= dt;
     if (p.life <= 0) state.sparks.splice(i, 1);
   }
-  for (let i = 0; i < state.seams.length; i += 1) {
-    state.seams[i].ageSec += dt;
-    if (state.seams[i].labelTimer > 0) {
-      state.seams[i].labelTimer = Math.max(0, state.seams[i].labelTimer - dt);
-    }
+  for (const sm of state.seams) {
+    sm.ageSec += dt;
+    if (sm.labelTimer > 0) sm.labelTimer = Math.max(0, sm.labelTimer - dt);
   }
-
   if (state.phase !== MATCH_PHASES.SLIDING) return;
 
-  const requestedMode = sweepingInput === true ? 'line' : sweepingInput || null;
-  const activeStone = state.stones.find((s) => s.id === state.activeStoneId) ?? null;
-  const activeSpeed = activeStone && activeStone.active ? Math.hypot(activeStone.vx, activeStone.vy) : 0;
-  const canSweep = Boolean(requestedMode && activeStone && activeStone.active && activeSpeed > SWEEP_MODIFIERS.minSweepSpeed && activeStone.x >= SHEET_LAYOUT.hogX);
-
+  const reqMode = sweepingInput === true ? 'line' : sweepingInput || null;
+  const actStone = state.stones.find((s) => s.id === state.activeStoneId) ?? null;
+  const canSweep = Boolean(reqMode && actStone?.active && Math.hypot(actStone.vx, actStone.vy) > SWEEP_MODIFIERS.minSweepSpeed && actStone.x >= SHEET_LAYOUT.hogX);
   state.isSweeping = canSweep && state.sweepEnergy > 0.02;
-  state.sweepMode = state.isSweeping ? requestedMode : null;
-  if (state.isSweeping) {
-    state.sweepEnergy = Math.max(0, state.sweepEnergy - SWEEP_MODIFIERS.staminaDrainPerSec * dt);
-    state.sweepTimeSec += dt;
-  } else {
-    state.sweepEnergy = Math.min(1, state.sweepEnergy + SWEEP_MODIFIERS.staminaRecoverPerSec * dt);
-  }
+  state.sweepMode = state.isSweeping ? reqMode : null;
+  if (state.isSweeping) { state.sweepEnergy = Math.max(0, state.sweepEnergy - SWEEP_MODIFIERS.staminaDrainPerSec * dt); state.sweepTimeSec += dt; }
+  else state.sweepEnergy = Math.min(1, state.sweepEnergy + SWEEP_MODIFIERS.staminaRecoverPerSec * dt);
 
   const sweepMods = getSweepPhysicsMultipliers(state.sweepMode, state.sweepEnergy);
-  const pebbleMult = samplePebbleWearFriction(state.currentEnd);
+  const rink = getHeritageRinkById(state.rinkId), pebble = 1 + (samplePebbleWearFriction(state.currentEnd) - 1) * rink.pebbleWearScale;
 
   let anyMoving = false;
-  for (let i = 0; i < state.stones.length; i += 1) {
-    const stone = state.stones[i];
+  for (const stone of state.stones) {
     if (!stone.active) continue;
-
-    const seamSample = sampleSeamFastLane(stone.x, stone.y, state.seams);
-    stone.onSeam = seamSample.onSeam;
-    applySeamLaneGuidance(stone, seamSample, dt);
-
-    if (seamSample.onSeam && Math.hypot(stone.vx, stone.vy) > 0.25) {
+    const sm = sampleSeamFastLane(stone.x, stone.y, state.seams);
+    stone.onSeam = sm.onSeam;
+    applySeamLaneGuidance(stone, sm, dt);
+    if (sm.onSeam && Math.hypot(stone.vx, stone.vy) > 0.25) {
       stone.goldCharge = Math.min(1, (stone.goldCharge ?? 0) + dt * 1.15);
       if (Math.floor(state.matchTimeSec * 120) % 5 === 0) {
-        state.sparks.push({
-          x: stone.x - stone.vx * 0.04,
-          y: stone.y - stone.vy * 0.04,
-          vx: -stone.vx * 0.14 + (((state.sparks.length % 5) - 2) * 0.12),
-          vy: -stone.vy * 0.14 + (((state.sparks.length % 3) - 1) * 0.14),
-          life: 0.34,
-          maxLife: 0.34,
-          gold: true,
-          size: 2.0,
-        });
+        state.sparks.push({ x: stone.x - stone.vx * 0.04, y: stone.y - stone.vy * 0.04, vx: -stone.vx * 0.14 + (((state.sparks.length % 5) - 2) * 0.12), vy: -stone.vy * 0.14 + (((state.sparks.length % 3) - 1) * 0.14), life: 0.34, maxLife: 0.34, gold: true, size: 2 });
       }
-    } else if ((stone.goldCharge ?? 0) > 0) {
-      stone.goldCharge = Math.max(0, stone.goldCharge - dt * 0.22);
-    }
+    } else if ((stone.goldCharge ?? 0) > 0) stone.goldCharge = Math.max(0, stone.goldCharge - dt * 0.22);
 
     const isAct = stone.id === state.activeStoneId;
-    const fMult = seamSample.frictionMult * pebbleMult * (isAct ? sweepMods.frictionMult : 1.0);
-    const cMult = seamSample.curlMult * (isAct ? sweepMods.curlMult : 1.0);
-
-    applyCurlFromRotation(stone, dt, cMult);
-    const moving = applySlideFriction(stone, dt, fMult);
-    stone.x += stone.vx * dt;
-    stone.y += stone.vy * dt;
-
+    applyCurlFromRotation(stone, dt, sm.curlMult * rink.curlScale * (isAct ? sweepMods.curlMult : 1));
+    const moving = applySlideFriction(stone, dt, sm.frictionMult * pebble * rink.frictionScale * (isAct ? sweepMods.frictionMult : 1));
+    stone.x += stone.vx * dt; stone.y += stone.vy * dt;
     if (moving) {
       anyMoving = true;
       const last = stone.trail[stone.trail.length - 1];
@@ -257,76 +151,41 @@ export function stepMatchPhysics(state, dt, sweepingInput, callbacks = {}) {
         stone.trail.push({ x: stone.x, y: stone.y });
         if (stone.trail.length > 90) stone.trail.shift();
       }
-      if (isAct && state.isSweeping) {
-        recordBrushTrailPoint(state.brushTrail, stone, sweepMods.intensity, state.matchTimeSec, state.sweepMode);
-      }
+      if (isAct && state.isSweeping) recordBrushTrailPoint(state.brushTrail, stone, sweepMods.intensity, state.matchTimeSec, state.sweepMode);
     }
-
-    if (isStonePastBounds(stone)) {
-      stone.active = false;
-      stone.vx = 0;
-      stone.vy = 0;
-    }
+    if (isStonePastBounds(stone)) { stone.active = false; stone.vx = 0; stone.vy = 0; }
   }
 
-  const impacts = resolveStoneCollisions(state.stones);
-  for (let i = 0; i < impacts.length; i += 1) {
-    const imp = impacts[i];
-    const boostCharge = Math.max(imp.stoneA.goldCharge ?? 0, imp.stoneB.goldCharge ?? 0);
-    if (boostCharge > 0.25) {
-      const bonus = 0.18 * boostCharge * imp.impactSpeed;
-      imp.stoneB.vx += imp.nx * bonus;
-      imp.stoneB.vy += imp.ny * bonus;
-      imp.impactSpeed *= 1 + 0.18 * boostCharge;
-      imp.stoneA.goldCharge = 0;
-      imp.stoneB.goldCharge = 0;
+  for (const imp of resolveStoneCollisions(state.stones)) {
+    const ch = Math.max(imp.stoneA.goldCharge ?? 0, imp.stoneB.goldCharge ?? 0);
+    if (ch > 0.25) {
+      const b = 0.18 * ch * imp.impactSpeed;
+      imp.stoneB.vx += imp.nx * b; imp.stoneB.vy += imp.ny * b; imp.impactSpeed *= 1 + 0.18 * ch;
+      imp.stoneA.goldCharge = 0; imp.stoneB.goldCharge = 0;
     }
     state.seamSeedCounter += 17;
     const newSeam = maybeCrackGoldSeam(state.seams, imp, state.currentEnd, state.endNewSeams, state.seamSeedCounter);
-    if (newSeam) {
-      state.endNewSeams += 1;
-      spawnImpactSparks(state, imp.x, imp.y, imp.impactSpeed, true);
-      if (callbacks.onSeamCracked) callbacks.onSeamCracked(newSeam, imp);
-    } else {
-      spawnImpactSparks(state, imp.x, imp.y, imp.impactSpeed, false);
-    }
-    if (callbacks.onCollision) callbacks.onCollision(imp, Boolean(newSeam));
+    if (newSeam) { state.endNewSeams += 1; spawnImpactSparks(state, imp.x, imp.y, imp.impactSpeed, true); callbacks.onSeamCracked?.(newSeam, imp); }
+    else spawnImpactSparks(state, imp.x, imp.y, imp.impactSpeed, false);
+    callbacks.onCollision?.(imp, Boolean(newSeam));
   }
-
-  if (!anyMoving) {
-    finishStoneDelivery(state, callbacks);
-  }
+  if (!anyMoving) finishStoneDelivery(state, callbacks);
 }
 
 export function scoreCurrentEnd(state, callbacks = {}) {
   const standing = evaluateHouseStanding(state.stones);
-  if (standing.scoringTeam && standing.points > 0) {
-    state.scores[standing.scoringTeam] += standing.points;
-  }
-  state.lastEndResult = {
-    end: state.currentEnd,
-    scoringTeam: standing.scoringTeam,
-    points: standing.points,
-    countingStones: standing.countingStones,
-  };
-  state.endHistory.push({
-    end: state.currentEnd,
-    scoringTeam: standing.scoringTeam,
-    points: standing.points,
-  });
-
+  if (standing.scoringTeam && standing.points > 0) state.scores[standing.scoringTeam] += standing.points;
+  state.lastEndResult = { end: state.currentEnd, scoringTeam: standing.scoringTeam, points: standing.points, countingStones: standing.countingStones };
+  state.endHistory.push({ end: state.currentEnd, scoringTeam: standing.scoringTeam, points: standing.points });
   state.hammer = determineNextHammer(state.hammer, standing.scoringTeam, standing.points);
 
-  const verm = state.scores[TEAMS.VERMILION];
-  const ind = state.scores[TEAMS.INDIGO];
-
+  const verm = state.scores[TEAMS.VERMILION], ind = state.scores[TEAMS.INDIGO];
   if (state.currentEnd >= state.totalEnds && verm !== ind) {
-    state.winner = verm > ind ? TEAMS.VERMILION : TEAMS.INDIGO;
-    state.phase = MATCH_PHASES.MATCH_OVER;
-    if (callbacks.onMatchOver) callbacks.onMatchOver(state);
+    state.winner = verm > ind ? TEAMS.VERMILION : TEAMS.INDIGO; state.phase = MATCH_PHASES.MATCH_OVER;
+    callbacks.onMatchOver?.(state);
   } else {
     state.phase = MATCH_PHASES.END_SUMMARY;
-    if (callbacks.onEndScored) callbacks.onEndScored(state, state.lastEndResult);
+    callbacks.onEndScored?.(state, state.lastEndResult);
   }
 }
 
@@ -334,37 +193,20 @@ export function advanceToNextEnd(state) {
   if (state.phase === MATCH_PHASES.MATCH_OVER) return;
   state.currentEnd += 1;
   if (state.currentEnd > state.totalEnds) state.isExtraEnd = true;
-  state.deliveryIndex = 0;
-  state.stones = [];
-  state.brushTrail = [];
-  state.unsweptGhostPath = [];
-  state.sparks = [];
-  state.endNewSeams = 0;
-  state.lastEndResult = null;
+  state.deliveryIndex = 0; state.stones = []; state.brushTrail = []; state.unsweptGhostPath = [];
+  state.sparks = []; state.endNewSeams = 0; state.lastEndResult = null;
   ageSeamsForNextEnd(state.seams, state.currentEnd);
   state.phase = MATCH_PHASES.AIM;
 }
 
 function finishStoneDelivery(state, callbacks) {
   const delivered = state.stones.find((s) => s.id === state.activeStoneId) ?? null;
-  if (enforceHogLineRule(delivered)) {
-    state.hogNoticeTimer = 2.4;
-  }
-  if (enforceFreeGuardZone(state.stones, state.fgzSnapshot, delivered)) {
-    state.fgzNoticeTimer = 3.0;
-  }
-
-  state.fgzSnapshot = null;
-  state.activeStoneId = null;
-  state.isSweeping = false;
-  state.sweepMode = null;
-
-  if (state.deliveryIndex >= state.stonesPerTeam * 2) {
-    scoreCurrentEnd(state, callbacks);
-  } else {
-    state.phase = MATCH_PHASES.AIM;
-    if (callbacks.onNextTurn) callbacks.onNextTurn(state);
-  }
+  if (enforceHogLineRule(delivered)) state.hogNoticeTimer = 2.4;
+  if (enforceFreeGuardZone(state.stones, state.fgzSnapshot, delivered)) state.fgzNoticeTimer = 3.0;
+  if (delivered) state.lastShotGrade = gradeDeliveredShot(state, delivered, state.endNewSeams > 0);
+  state.fgzSnapshot = null; state.activeStoneId = null; state.isSweeping = false; state.sweepMode = null;
+  if (state.deliveryIndex >= state.stonesPerTeam * 2) scoreCurrentEnd(state, callbacks);
+  else { state.phase = MATCH_PHASES.AIM; callbacks.onNextTurn?.(state); }
 }
 
 function spawnImpactSparks(state, x, y, intensity, isGold) {
@@ -372,15 +214,6 @@ function spawnImpactSparks(state, x, y, intensity, isGold) {
   for (let i = 0; i < count; i += 1) {
     const a = (i / count) * Math.PI * 2 + (state.seamSeedCounter % 7) * 0.21;
     const spd = (0.75 + ((i * 37) % 10) * 0.22) * Math.min(2.4, intensity * 0.62);
-    state.sparks.push({
-      x,
-      y,
-      vx: Math.cos(a) * spd,
-      vy: Math.sin(a) * spd,
-      life: isGold ? 0.68 + (i % 4) * 0.09 : 0.36,
-      maxLife: isGold ? 0.90 : 0.36,
-      gold: isGold && i % 3 !== 0,
-      size: isGold ? 2.8 + (i % 3) * 1.25 : 2.0,
-    });
+    state.sparks.push({ x, y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, life: isGold ? 0.68 + (i % 4) * 0.09 : 0.36, maxLife: isGold ? 0.90 : 0.36, gold: isGold && i % 3 !== 0, size: isGold ? 2.8 + (i % 3) * 1.25 : 2 });
   }
 }

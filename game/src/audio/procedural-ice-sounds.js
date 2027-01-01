@@ -1,134 +1,54 @@
-// Procedural WebAudio curling foley: pebbled granite rumble, crisp ice brushing, stone clack, and Kintsugi gold chime.
+// Procedural WebAudio curling foley: pebbled granite rumble, ice brushing, stone clack, and Kintsugi gold chime.
 
 export function createProceduralIceSounds() {
-  let ctx = null;
-  let muted = false;
-  let rumbleGain = null;
-  let rumbleFilter = null;
-  let sweepGain = null;
-  let sweepFilter = null;
+  let ctx = null, muted = false, rumbleGain = null, rumbleFilter = null, sweepGain = null;
 
   function ensureContext() {
     if (muted) return null;
     if (!ctx) {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return null;
-      ctx = new AudioCtx();
-      setupContinuousLoops(ctx);
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      ctx = new AC();
+      const len = Math.floor(ctx.sampleRate * 2), buf = ctx.createBuffer(1, len, ctx.sampleRate), data = buf.getChannelData(0);
+      for (let i = 0, last = 0; i < len; i += 1) { last = last * 0.65 + (Math.random() * 2 - 1) * 0.35; data[i] = last; }
+      const makeLoop = (type, freq, q) => {
+        const src = ctx.createBufferSource(), flt = ctx.createBiquadFilter(), g = ctx.createGain();
+        src.buffer = buf; src.loop = true; flt.type = type; flt.frequency.value = freq; if (q) flt.Q.value = q; g.gain.value = 0;
+        src.connect(flt).connect(g).connect(ctx.destination); src.start();
+        return { flt, g };
+      };
+      const r = makeLoop('bandpass', 170, 1.6); rumbleFilter = r.flt; rumbleGain = r.g;
+      sweepGain = makeLoop('highpass', 1800, 0).g;
     }
-    if (ctx.state === 'suspended') {
-      ctx.resume().catch(() => {});
-    }
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
     return ctx;
-  }
-
-  function createNoiseBuffer(audioCtx, durationSec = 2.0) {
-    const length = Math.floor(audioCtx.sampleRate * durationSec);
-    const buffer = audioCtx.createBuffer(1, length, audioCtx.sampleRate);
-    const data = buffer.getChannelData(0);
-    let last = 0;
-    for (let i = 0; i < length; i += 1) {
-      const white = Math.random() * 2 - 1;
-      last = last * 0.65 + white * 0.35;
-      data[i] = last;
-    }
-    return buffer;
-  }
-
-  function setupContinuousLoops(audioCtx) {
-    const noiseBuf = createNoiseBuffer(audioCtx, 2.0);
-
-    // Granite pebble slide rumble
-    const rumbleSrc = audioCtx.createBufferSource();
-    rumbleSrc.buffer = noiseBuf;
-    rumbleSrc.loop = true;
-    rumbleFilter = audioCtx.createBiquadFilter();
-    rumbleFilter.type = 'bandpass';
-    rumbleFilter.frequency.value = 170;
-    rumbleFilter.Q.value = 1.6;
-    rumbleGain = audioCtx.createGain();
-    rumbleGain.gain.value = 0;
-    rumbleSrc.connect(rumbleFilter).connect(rumbleGain).connect(audioCtx.destination);
-    rumbleSrc.start();
-
-    // Bristle sweep frost hiss
-    const sweepSrc = audioCtx.createBufferSource();
-    sweepSrc.buffer = noiseBuf;
-    sweepSrc.loop = true;
-    sweepFilter = audioCtx.createBiquadFilter();
-    sweepFilter.type = 'highpass';
-    sweepFilter.frequency.value = 1800;
-    sweepGain = audioCtx.createGain();
-    sweepGain.gain.value = 0;
-    sweepSrc.connect(sweepFilter).connect(sweepGain).connect(audioCtx.destination);
-    sweepSrc.start();
-  }
-
-  function updateMotionAudio(maxSpeed, isSweeping, timeSec) {
-    if (!ctx || muted) {
-      if (rumbleGain) rumbleGain.gain.value = 0;
-      if (sweepGain) sweepGain.gain.value = 0;
-      return;
-    }
-    const now = ctx.currentTime;
-    const targetRumble = Math.min(0.14, maxSpeed * 0.045);
-    rumbleGain.gain.setTargetAtTime(targetRumble, now, 0.05);
-    rumbleFilter.frequency.setTargetAtTime(120 + Math.min(260, maxSpeed * 75), now, 0.06);
-
-    const pulse = 0.65 + 0.35 * Math.abs(Math.sin(timeSec * 16));
-    const targetSweep = isSweeping ? 0.095 * pulse : 0;
-    sweepGain.gain.setTargetAtTime(targetSweep, now, 0.03);
-  }
-
-  function playGraniteCollision(impactSpeed, crackedGoldSeam) {
-    const audioCtx = ensureContext();
-    if (!audioCtx) return;
-    const now = audioCtx.currentTime;
-    const vol = Math.min(0.42, 0.09 + impactSpeed * 0.11);
-
-    // Sharp resonant granite clack
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(520 + Math.min(340, impactSpeed * 90), now);
-    osc.frequency.exponentialRampToValueAtTime(165, now + 0.085);
-    gain.gain.setValueAtTime(vol, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
-    osc.connect(gain).connect(audioCtx.destination);
-    osc.start(now);
-    osc.stop(now + 0.12);
-
-    // Kintsugi crystalline gold chime when a heavy takeout cracks a new gold seam
-    if (crackedGoldSeam) {
-      const freqs = [1174.66, 1760.0, 2349.32];
-      for (let i = 0; i < freqs.length; i += 1) {
-        const chime = audioCtx.createOscillator();
-        const cg = audioCtx.createGain();
-        chime.type = 'sine';
-        chime.frequency.setValueAtTime(freqs[i], now + i * 0.025);
-        cg.gain.setValueAtTime(0.09 / (i + 1), now + i * 0.025);
-        cg.gain.exponentialRampToValueAtTime(0.0008, now + 0.72 + i * 0.08);
-        chime.connect(cg).connect(audioCtx.destination);
-        chime.start(now + i * 0.025);
-        chime.stop(now + 0.85 + i * 0.08);
-      }
-    }
   }
 
   return {
     unlock: ensureContext,
-    updateMotionAudio,
-    playGraniteCollision,
-    toggleMute() {
-      muted = !muted;
-      if (muted && rumbleGain && sweepGain) {
-        rumbleGain.gain.value = 0;
-        sweepGain.gain.value = 0;
+    updateMotionAudio(maxSpeed, isSweeping, timeSec) {
+      if (!ctx || muted) { if (rumbleGain) rumbleGain.gain.value = 0; if (sweepGain) sweepGain.gain.value = 0; return; }
+      const now = ctx.currentTime;
+      rumbleGain.gain.setTargetAtTime(Math.min(0.14, maxSpeed * 0.045), now, 0.05);
+      rumbleFilter.frequency.setTargetAtTime(120 + Math.min(260, maxSpeed * 75), now, 0.06);
+      sweepGain.gain.setTargetAtTime(isSweeping ? 0.095 * (0.65 + 0.35 * Math.abs(Math.sin(timeSec * 16))) : 0, now, 0.03);
+    },
+    playGraniteCollision(speed, cracked) {
+      const ac = ensureContext(); if (!ac) return;
+      const now = ac.currentTime, osc = ac.createOscillator(), g = ac.createGain();
+      osc.type = 'triangle'; osc.frequency.setValueAtTime(520 + Math.min(340, speed * 90), now); osc.frequency.exponentialRampToValueAtTime(165, now + 0.085);
+      g.gain.setValueAtTime(Math.min(0.42, 0.09 + speed * 0.11), now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+      osc.connect(g).connect(ac.destination); osc.start(now); osc.stop(now + 0.12);
+      if (cracked) {
+        [1174.66, 1760, 2349.32].forEach((f, i) => {
+          const c = ac.createOscillator(), cg = ac.createGain();
+          c.type = 'sine'; c.frequency.setValueAtTime(f, now + i * 0.025);
+          cg.gain.setValueAtTime(0.09 / (i + 1), now + i * 0.025); cg.gain.exponentialRampToValueAtTime(0.0008, now + 0.72 + i * 0.08);
+          c.connect(cg).connect(ac.destination); c.start(now + i * 0.025); c.stop(now + 0.85 + i * 0.08);
+        });
       }
-      return muted;
     },
-    isMuted() {
-      return muted;
-    },
+    toggleMute() { muted = !muted; if (muted && rumbleGain && sweepGain) { rumbleGain.gain.value = 0; sweepGain.gain.value = 0; } return muted; },
+    isMuted: () => muted,
   };
 }
