@@ -2,5 +2,5 @@
   { "name": "1-cover.jpg", "query": "?scenario=decider-end&seed=7&camera=broadcast" },
   { "name": "2-aim-seam.jpg", "query": "?scenario=seam-draw&seed=7&camera=broadcast" },
   { "name": "3-takeout-crack.jpg", "query": "?scenario=peel-takeout&seed=7&camera=broadcast" },
-  { "name": "4-final-score.jpg", "query": "?scenario=final-measure&seed=7&camera=house" }
+  { "name": "4-final-score.jpg", "query": "?scenario=final-measure&seed=7&camera=broadcast" }
 ]

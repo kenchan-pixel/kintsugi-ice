@@ -48,6 +48,16 @@ export function createProceduralIceSounds() {
         });
       }
     },
+    playVictoryKoto() {
+      const ac = ensureContext(); if (!ac) return;
+      const now = ac.currentTime;
+      [293.66, 329.63, 440, 587.33, 659.25, 880].forEach((f, i) => {
+        const o = ac.createOscillator(), g = ac.createGain();
+        o.type = 'triangle'; o.frequency.setValueAtTime(f, now + i * 0.085);
+        g.gain.setValueAtTime(0.08, now + i * 0.085); g.gain.exponentialRampToValueAtTime(0.0008, now + i * 0.085 + 0.65);
+        o.connect(g).connect(ac.destination); o.start(now + i * 0.085); o.stop(now + i * 0.085 + 0.7);
+      });
+    },
     toggleMute() { muted = !muted; if (muted && rumbleGain && sweepGain) { rumbleGain.gain.value = 0; sweepGain.gain.value = 0; } return muted; },
     isMuted: () => muted,
   };

@@ -6,6 +6,7 @@ import { advanceToNextEnd, createMatchState, getThrowingTeam, launchStone, MATCH
 import { getHeritageRinkById, nextHeritageRinkId } from './rules/heritage-rinks.js';
 import { BONSPIEL_ROUNDS, createBonspielProgress, evaluateMatchMedals } from './rules/bonspiel-cup.js';
 import { activatePowerPlay } from './rules/power-play-and-grading.js';
+import { recordTourMatchResult } from './rules/tour-career-and-telemetry.js';
 import { loadClubScenario, loadShotBookPuzzle } from './rules/shot-book-puzzles.js';
 import { beginShotRecording, captureReplayFrame, createReplayRecorder, stepShotReplay, stopShotReplay, toggleShotReplay } from './rules/shot-replay-recorder.js';
 import { planOpponentShot } from './ai/opponent-shot-planner.js';
@@ -144,7 +145,11 @@ function updateSimulation(dt) {
     onNextTurn() { aiThinkTimer = 0.65; },
   });
   if (state.phase === MATCH_PHASES.SLIDING) captureReplayFrame(replayRecorder, state);
-  if (prevPhase !== MATCH_PHASES.MATCH_OVER && state.phase === MATCH_PHASES.MATCH_OVER) state.earnedMedals = evaluateMatchMedals(state);
+  if (prevPhase !== MATCH_PHASES.MATCH_OVER && state.phase === MATCH_PHASES.MATCH_OVER) {
+    state.earnedMedals = evaluateMatchMedals(state);
+    recordTourMatchResult(state.winner === state.humanTeam, Boolean(bonspiel && bonspiel.stageIndex === BONSPIEL_ROUNDS.length - 1), state.earnedMedals);
+    sounds.playVictoryKoto?.();
+  }
 
   let maxSpd = 0;
   for (const s of state.stones) if (s.active) maxSpd = Math.max(maxSpd, Math.hypot(s.vx, s.vy));
@@ -171,11 +176,11 @@ function renderFrame() {
   drawPlaqueScoreboard(ctx, state, { muted: sounds.isMuted(), cameraLabel: CAMERA_LABELS[cameraRig.mode] });
   const isClean3D = cameraRig.mode === CAMERA_MODES.BROADCAST && (state.seams.some((s) => s.isFresh && s.ageSec < 1.2) || Boolean(state.activePuzzle));
   const isFullHud = (cameraRig.mode === CAMERA_MODES.FULL || cameraRig.mode === CAMERA_MODES.BROADCAST) && !isClean3D;
-  if (isFullHud) { drawHouseCamInset(ctx, assets, state); drawGoldSeamLegend(ctx, state.seams.length, state.currentEnd); }
+  if (isFullHud) { drawHouseCamInset(ctx, assets, state); drawGoldSeamLegend(ctx, state.seams.length, state.currentEnd, state.rinkId); }
   drawDeliveryCard(ctx, state, isFullHud ? 'full' : isClean3D ? 'seam' : cameraRig.mode);
   drawRuleNotices(ctx, state);
   drawBottomControlStrip(ctx, state, isHumanTurn(), replayRecorder.playing);
-  drawSummaryOverlay(ctx, state, isFullHud ? 'full' : cameraRig.mode);
+  drawSummaryOverlay(ctx, state, isFullHud ? 'full' : cameraRig.mode, assets);
 }
 
 function frameLoop(now) {

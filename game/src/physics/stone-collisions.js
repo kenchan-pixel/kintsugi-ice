@@ -1,8 +1,8 @@
-// Equal-mass 2D elastic granite collisions (e=0.85), positional separation, spin transfer, and impulse report.
+// Equal-mass 2D elastic granite collisions (e=0.85), positional separation, gear-effect spin transfer, and impulse report.
 
 import { SHEET_LAYOUT } from '../sheet-geometry.js';
 
-export const COLLISION_PARAMS = Object.freeze({ restitution: 0.85, tangentialTransfer: 0.14, separationSlop: 0.0005 });
+export const COLLISION_PARAMS = Object.freeze({ restitution: 0.85, tangentialTransfer: 0.14, gearSpinTransfer: 0.28, separationSlop: 0.0005 });
 
 export function resolveStoneCollisions(stones) {
   const impacts = [], minDist = SHEET_LAYOUT.stoneRadius * 2;
@@ -18,9 +18,11 @@ export function resolveStoneCollisions(stones) {
       if (vn >= 0) continue;
       const imp = -0.5 * (1 + COLLISION_PARAMS.restitution) * vn;
       a.vx -= imp * nx; a.vy -= imp * ny; b.vx += imp * nx; b.vy += imp * ny;
+      // Tangential friction + authentic curling granite gear-effect (opposite spin imparted to struck stone)
       const kick = (-rvx * ny + rvy * nx) * COLLISION_PARAMS.tangentialTransfer;
-      a.omega -= kick; b.omega += kick;
-      if (Math.hypot(b.vx, b.vy) > 0.2 && b.spinDir === 0) b.spinDir = Math.sign(b.omega) || a.spinDir;
+      const gear = (a.omega - b.omega) * COLLISION_PARAMS.gearSpinTransfer;
+      a.omega -= kick + gear * 0.5; b.omega += kick - gear;
+      if (Math.hypot(b.vx, b.vy) > 0.2 && b.spinDir === 0) b.spinDir = Math.sign(b.omega) || -a.spinDir;
       impacts.push({ x: (a.x + b.x) * 0.5, y: (a.y + b.y) * 0.5, nx, ny, impactSpeed: Math.abs(vn), stoneA: a, stoneB: b });
     }
   }

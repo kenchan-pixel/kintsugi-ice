@@ -6,22 +6,23 @@ import { MATCH_PHASES } from '../rules/match-ends.js';
 import { clipIceRect, drawCircle, drawPill, uiFont } from './canvas-helpers.js';
 
 export function drawSingleStone(ctx, assets, cx, cy, r, team, angle, o = {}) {
-  const sz = r * 2.26, half = sz * 0.5;
+  const sz = r * 2.12, half = sz * 0.5;
   if (!o.skipShadow) {
-    if (assets.stoneShadow) ctx.drawImage(assets.stoneShadow, cx - half, cy - half, sz, sz);
-    else drawCircle(ctx, cx + 3, cy + 4, r, 'rgba(18,28,34,0.36)');
+    const sg = ctx.createRadialGradient(cx + 3, cy + 5, r * 0.3, cx + 3, cy + 5, r * 1.24);
+    sg.addColorStop(0, 'rgba(10,24,34,0.46)'); sg.addColorStop(0.7, 'rgba(10,24,34,0.18)'); sg.addColorStop(1, 'rgba(10,24,34,0)');
+    drawCircle(ctx, cx + 3, cy + 5, r * 1.24, sg);
   }
   if (o.onSeam) {
     drawCircle(ctx, cx, cy, r + 5.5, null, 'rgba(255,212,68,0.96)', 3.5);
     drawCircle(ctx, cx, cy, r + 10, null, 'rgba(255,224,110,0.42)', 2.5);
   }
-  if (assets.stoneBase) ctx.drawImage(assets.stoneBase, cx - half, cy - half, sz, sz);
-  else drawCircle(ctx, cx, cy, r, '#8F969A', '#383E42', 2);
-
-  const img = team === TEAMS.VERMILION ? assets.handleVermilion : assets.handleIndigo;
+  const topImg = team === TEAMS.VERMILION ? assets.stoneTopVermilion : assets.stoneTopIndigo;
   ctx.save(); ctx.translate(cx, cy); ctx.rotate(angle);
-  if (img) ctx.drawImage(img, -half, -half, sz, sz);
-  else { drawCircle(ctx, 0, 0, r * 0.56, TEAM_META[team].color, TEAM_META[team].dark, 2); ctx.fillStyle = '#FFF4DC'; ctx.fillRect(0, -3, r * 0.5, 6); }
+  if (topImg) ctx.drawImage(topImg, -half, -half, sz, sz);
+  else {
+    drawCircle(ctx, 0, 0, r, '#8F969A', '#383E42', 2);
+    drawCircle(ctx, 0, 0, r * 0.56, TEAM_META[team].color, TEAM_META[team].dark, 2);
+  }
   ctx.restore();
 }
 

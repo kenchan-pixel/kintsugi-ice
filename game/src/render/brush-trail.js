@@ -39,30 +39,13 @@ export function drawBrushTrailAndBroom(ctx, state) {
 }
 
 function drawArticulatedSweeper(ctx, x, y, heading, team, ph) {
-  const isV = team === TEAMS.VERMILION, jacket = isV ? '#B82E22' : '#1A457C', dark = isV ? '#5E130C' : '#0B203E', hi = isV ? '#E25848' : '#356EB8';
+  const j = team === TEAMS.VERMILION ? '#B82E22' : '#1A457C', px = 36 + Math.sin(ph) * 3, py = Math.sin(ph) * 7;
   ctx.save(); ctx.translate(x, y); ctx.rotate(heading);
-  const tx = 12, ty = -58, px = 36 + Math.sin(ph) * 3, py = Math.sin(ph) * 7;
-  ctx.fillStyle = 'rgba(14,34,48,0.22)'; ctx.beginPath(); ctx.ellipse(tx + 2, ty + 7, 22, 14, 0.18, 0, Math.PI * 2); ctx.fill();
-  drawPill(ctx, tx - 20, ty - 8, 12, 6, 3, '#1E2226', '#D4DCE2', 1.1); drawPill(ctx, tx + 8, ty - 12, 12, 6, 3, '#1E2226', '#D4DCE2', 1.1);
-  ctx.save(); ctx.translate(px, py);
-  const puff = ctx.createRadialGradient(0, 0, 2, 0, 0, 26);
-  puff.addColorStop(0, 'rgba(255,255,255,0.94)'); puff.addColorStop(0.55, 'rgba(164,232,255,0.50)'); puff.addColorStop(1, 'rgba(164,232,255,0)');
-  drawCircle(ctx, 0, 0, 26, puff);
-  ctx.strokeStyle = 'rgba(255,255,255,0.92)'; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.arc(0, 0, 19, -0.55, 0.55); ctx.moveTo(-10, -14); ctx.lineTo(-4, -19); ctx.moveTo(-10, 14); ctx.lineTo(-4, 19); ctx.stroke();
-  drawPill(ctx, -5, -17, 10, 34, 4, '#172C3D', '#F6FCFF', 1.8); ctx.restore();
-
-  const lx = tx + 16, ly = ty + 24, hx = tx - 4, hy = ty + 13;
-  ctx.lineCap = 'round';
-  for (const [col, lw, ox, oy] of [['rgba(14,30,42,0.24)', 5.4, 2, 4], ['#8C5824', 5.2, -5, -5], ['#F2CF7C', 1.8, -4, -4]]) {
-    ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(hx + ox, hy + oy); ctx.lineTo(px + (ox > 0 ? 2 : 0), py + (oy > 0 ? 4 : 0)); ctx.stroke();
-  }
-  ctx.strokeStyle = jacket; ctx.lineWidth = 7.4; ctx.lineJoin = 'round';
-  ctx.beginPath(); ctx.moveTo(tx + 12, ty + 4); ctx.lineTo(tx + 18, ty + 14); ctx.lineTo(lx, ly); ctx.moveTo(tx - 11, ty + 5); ctx.lineTo(tx - 12, ty + 14); ctx.lineTo(hx, hy); ctx.stroke();
-  drawCircle(ctx, lx, ly, 4, '#1C1B1A', '#F0C758', 1.2); drawCircle(ctx, hx, hy, 3.8, '#1C1B1A', '#F0C758', 1.2);
-  ctx.translate(tx, ty); ctx.rotate(0.28);
-  drawPill(ctx, -16, -9, 32, 18, 8, jacket, dark, 2); drawPill(ctx, -13, -7, 26, 6, 3, hi);
-  ctx.strokeStyle = '#F5CF62'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-13, 0); ctx.lineTo(13, 0); ctx.stroke();
-  drawCircle(ctx, 2, 3, 7.6, '#1F1A17', '#F3E5C8', 1.6);
+  drawCircle(ctx, px, py, 22, 'rgba(180,236,255,0.45)');
+  drawPill(ctx, px - 5, py - 16, 10, 32, 4, '#172C3D', '#F6FCFF', 1.6);
+  ctx.strokeStyle = '#9A6328'; ctx.lineWidth = 4.6; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(6, -46); ctx.lineTo(px, py); ctx.stroke();
+  ctx.translate(12, -56); ctx.rotate(0.28);
+  drawPill(ctx, -16, -9, 32, 18, 8, j, '#141B22', 1.8); drawCircle(ctx, 2, 3, 7.4, '#1F1A17', '#F3E5C8', 1.5);
   ctx.restore();
 }

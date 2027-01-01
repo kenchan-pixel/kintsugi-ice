@@ -17,7 +17,7 @@ export const weightToCurlingZone = (w) => Math.max(1, Math.min(10, 1 + Math.max(
 
 export function classifyCurlingShotCall(weight) {
   const z = weightToCurlingZone(weight), zone = z.toFixed(1);
-  if (z < 4.3) return { call: 'GUARD', zone, tier: 'guard' };
+  if (z < 3.9) return { call: 'GUARD', zone, tier: 'guard' };
   if (z < 7.2) return { call: 'DRAW', zone, tier: 'draw' };
   if (z < 8.7) return { call: 'HIT & ROLL', zone, tier: 'control' };
   return { call: 'TAKEOUT · HEAVY', zone, tier: 'heavy' };

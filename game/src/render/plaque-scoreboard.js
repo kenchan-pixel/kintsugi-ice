@@ -3,6 +3,7 @@
 import { TEAM_META, TEAMS } from '../sheet-geometry.js';
 import { getRemainingStones, getThrowingTeam, MATCH_PHASES } from '../rules/match-ends.js';
 import { getHeritageRinkById } from '../rules/heritage-rinks.js';
+import { getTeamShotPct } from '../rules/tour-career-and-telemetry.js';
 import { drawCircle, drawPill, uiFont as fnt } from './canvas-helpers.js';
 
 export const SCOREBOARD_BUTTONS = Object.freeze([
@@ -29,12 +30,16 @@ export function drawPlaqueScoreboard(ctx, state, ui = {}) {
   drawScoreBox(ctx, midX + 10, 13, 56, 62, state.scores[TEAMS.INDIGO], '#2B6EC8', active === TEAMS.INDIGO);
   ctx.font = fnt(900, 24); ctx.fillStyle = '#D7BC86'; ctx.textAlign = 'center'; ctx.fillText('–', midX, 44);
 
-  drawCircle(ctx, 316, 31, 7.5, TEAM_META.vermilion.color, '#FFE2D8', 1.6);
-  ctx.font = fnt(900, 20); ctx.fillStyle = active === TEAMS.VERMILION ? '#FFFDF6' : '#E7DAC4'; ctx.textAlign = 'left'; ctx.fillText('VERMILION', 330, 32);
-  drawStonePips(ctx, 330, 56, rem[TEAMS.VERMILION], state.stonesPerTeam, TEAM_META.vermilion.color);
+  // Vermilion label + shot % + 8 remaining stone pips
+  drawCircle(ctx, 314, 29, 7, TEAM_META.vermilion.color, '#FFE2D8', 1.6);
+  ctx.font = fnt(900, 19); ctx.fillStyle = active === TEAMS.VERMILION ? '#FFFDF6' : '#E7DAC4'; ctx.textAlign = 'left'; ctx.fillText('VERMILION', 327, 30);
+  ctx.font = fnt(800, 11); ctx.fillStyle = '#EBBF7E'; ctx.fillText(`${getTeamShotPct(state, TEAMS.VERMILION)}%`, 444, 30);
+  drawStonePips(ctx, 327, 56, rem[TEAMS.VERMILION], state.stonesPerTeam, TEAM_META.vermilion.color);
 
-  drawCircle(ctx, 796, 31, 7.5, '#2B6EC8', '#D8ECFF', 1.6);
-  ctx.font = fnt(900, 20); ctx.fillStyle = active === TEAMS.INDIGO ? '#FFFDF6' : '#E7DAC4'; ctx.textAlign = 'right'; ctx.fillText('INDIGO', 782, 32);
+  // Indigo label + shot % + 8 remaining stone pips
+  drawCircle(ctx, 798, 29, 7, '#2B6EC8', '#D8ECFF', 1.6);
+  ctx.font = fnt(900, 19); ctx.fillStyle = active === TEAMS.INDIGO ? '#FFFDF6' : '#E7DAC4'; ctx.textAlign = 'right'; ctx.fillText('INDIGO', 785, 30);
+  ctx.font = fnt(800, 11); ctx.fillStyle = '#A8D8FF'; ctx.fillText(`${getTeamShotPct(state, TEAMS.INDIGO)}%`, 704, 30);
   drawStonePips(ctx, 682, 56, rem[TEAMS.INDIGO], state.stonesPerTeam, '#2B6EC8');
 
   const disp = isFinal && state.winner ? state.winner : state.hammer;

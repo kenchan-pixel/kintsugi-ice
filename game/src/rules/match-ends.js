@@ -16,6 +16,8 @@ import { enforceHogLineRule, isStonePastBounds } from './hog-line-and-bounds.js'
 import { classifyCurlingShotCall } from './shot-call-weights.js';
 import { getHeritageRinkById } from './heritage-rinks.js';
 import { gradeDeliveredShot } from './power-play-and-grading.js';
+import { recordBurnTrack, sampleIceSheetCondition } from '../physics/ice-curl-reading-and-frost.js';
+import { createShotTelemetry, recordShotTelemetry } from './tour-career-and-telemetry.js';
 
 export const MATCH_PHASES = Object.freeze({ AIM: 'aim', SLIDING: 'sliding', END_SUMMARY: 'end_summary', MATCH_OVER: 'match_over' });
 export const STONES_PER_TEAM = 8;
@@ -28,7 +30,7 @@ export function createMatchState(o = {}) {
     humanTeam: o.humanTeam ?? TEAMS.INDIGO, totalEnds: o.totalEnds ?? 8, stonesPerTeam: o.stonesPerTeam ?? STONES_PER_TEAM,
     currentEnd: 1, isExtraEnd: false, hammer: o.initialHammer ?? TEAMS.INDIGO,
     scores: { [TEAMS.VERMILION]: 0, [TEAMS.INDIGO]: 0 }, endHistory: [], deliveryIndex: 0, phase: MATCH_PHASES.AIM,
-    stones: [], seams: [], endNewSeams: 0, seamSeedCounter: o.seed ? o.seed * 97 : 101,
+    stones: [], seams: [], burnTracks: [], shotStats: createShotTelemetry(), endNewSeams: 0, seamSeedCounter: o.seed ? o.seed * 97 : 101,
     activeStoneId: null, brushTrail: [], unsweptGhostPath: [], sparks: [],
     fgzSnapshot: null, fgzNoticeTimer: 0, hogNoticeTimer: 0, lastEndResult: null,
     sweepEnergy: 1, isSweeping: false, sweepMode: null, sweepTimeSec: 0,
@@ -141,11 +143,14 @@ export function stepMatchPhysics(state, dt, sweepingInput, callbacks = {}) {
     } else if ((stone.goldCharge ?? 0) > 0) stone.goldCharge = Math.max(0, stone.goldCharge - dt * 0.22);
 
     const isAct = stone.id === state.activeStoneId;
+    const iceCond = sampleIceSheetCondition(stone.x, stone.y, state.rinkId, state.burnTracks);
+    stone.vy += iceCond.driftAccelY * dt;
     applyCurlFromRotation(stone, dt, sm.curlMult * rink.curlScale * (isAct ? sweepMods.curlMult : 1));
-    const moving = applySlideFriction(stone, dt, sm.frictionMult * pebble * rink.frictionScale * (isAct ? sweepMods.frictionMult : 1));
+    const moving = applySlideFriction(stone, dt, sm.frictionMult * pebble * rink.frictionScale * iceCond.frictionMult * (isAct ? sweepMods.frictionMult : 1));
     stone.x += stone.vx * dt; stone.y += stone.vy * dt;
     if (moving) {
       anyMoving = true;
+      recordBurnTrack(state.burnTracks, stone);
       const last = stone.trail[stone.trail.length - 1];
       if (!last || Math.hypot(stone.x - last.x, stone.y - last.y) > 0.05) {
         stone.trail.push({ x: stone.x, y: stone.y });
@@ -203,7 +208,10 @@ function finishStoneDelivery(state, callbacks) {
   const delivered = state.stones.find((s) => s.id === state.activeStoneId) ?? null;
   if (enforceHogLineRule(delivered)) state.hogNoticeTimer = 2.4;
   if (enforceFreeGuardZone(state.stones, state.fgzSnapshot, delivered)) state.fgzNoticeTimer = 3.0;
-  if (delivered) state.lastShotGrade = gradeDeliveredShot(state, delivered, state.endNewSeams > 0);
+  if (delivered) {
+    state.lastShotGrade = gradeDeliveredShot(state, delivered, state.endNewSeams > 0);
+    recordShotTelemetry(state, delivered, state.lastShotCall, state.lastShotGrade);
+  }
   state.fgzSnapshot = null; state.activeStoneId = null; state.isSweeping = false; state.sweepMode = null;
   if (state.deliveryIndex >= state.stonesPerTeam * 2) scoreCurrentEnd(state, callbacks);
   else { state.phase = MATCH_PHASES.AIM; callbacks.onNextTurn?.(state); }
