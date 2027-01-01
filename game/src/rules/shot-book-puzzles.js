@@ -50,7 +50,7 @@ function createDeciderEndChallenge(seed = 7) {
   const state = createEndEightTieSheet(seed), { offsetY, angleRad, weight, spinDir } = state.aim;
   launchStone(state, offsetY, angleRad, weight, spinDir);
   const dt = SHEET_LAYOUT.fixedStep;
-  for (let i = 0; i < Math.round(2.95 / dt); i += 1) {
+  for (let i = 0; i < Math.round(2.52 / dt); i += 1) {
     const act = state.stones.find((s) => s.id === state.activeStoneId);
     stepMatchPhysics(state, dt, Boolean(act && act.x >= SHEET_LAYOUT.hogX + 0.14));
   }

@@ -17,6 +17,10 @@ export async function loadBakedAssets() {
     iceSurface: './assets/ice-surface.webp', rinkFrame: './assets/rink-frame.webp',
     stoneShadow: './assets/stone-shadow.png', stoneBase: './assets/stone-base.png',
     handleVermilion: './assets/handle-vermilion.png', handleIndigo: './assets/handle-indigo.png',
+    arenaKyoto3d: './assets/arena-kyoto-3d.webp', arenaHokkaido3d: './assets/arena-hokkaido-3d.webp', arenaSapporo3d: './assets/arena-sapporo-3d.webp',
+    stone3dVermilion: './assets/stone-3d-vermilion.png', stone3dIndigo: './assets/stone-3d-indigo.png',
+    sweeperIndigoLeft: './assets/sweeper-indigo-left.png', sweeperIndigoRight: './assets/sweeper-indigo-right.png',
+    sweeperVermilionLeft: './assets/sweeper-vermilion-left.png', sweeperVermilionRight: './assets/sweeper-vermilion-right.png',
   };
   const entries = Object.entries(manifest);
   const imgs = await Promise.all(entries.map(([, src]) => new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = src; })));

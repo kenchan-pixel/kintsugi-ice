@@ -154,7 +154,7 @@ function updateSimulation(dt) {
 function renderFrame() {
   ctx.clearRect(0, 0, SHEET_LAYOUT.canvasWidth, SHEET_LAYOUT.canvasHeight);
   if (cameraRig.mode === CAMERA_MODES.BROADCAST) {
-    drawBroadcast3DScene(ctx, state, isHumanTurn());
+    drawBroadcast3DScene(ctx, assets, state, isHumanTurn());
   } else {
     ctx.save(); applySheetCameraTransform(ctx, cameraRig);
     drawIceBackdrop(ctx, assets, state.currentEnd, state.rinkId);
@@ -169,10 +169,10 @@ function renderFrame() {
   }
   drawRinkFrame(ctx, assets, state.rinkId);
   drawPlaqueScoreboard(ctx, state, { muted: sounds.isMuted(), cameraLabel: CAMERA_LABELS[cameraRig.mode] });
-  const isImpact3D = cameraRig.mode === CAMERA_MODES.BROADCAST && state.seams.some((s) => s.isFresh && s.ageSec < 1.2);
-  const isFullHud = (cameraRig.mode === CAMERA_MODES.FULL || cameraRig.mode === CAMERA_MODES.BROADCAST) && !isImpact3D;
+  const isClean3D = cameraRig.mode === CAMERA_MODES.BROADCAST && (state.seams.some((s) => s.isFresh && s.ageSec < 1.2) || Boolean(state.activePuzzle));
+  const isFullHud = (cameraRig.mode === CAMERA_MODES.FULL || cameraRig.mode === CAMERA_MODES.BROADCAST) && !isClean3D;
   if (isFullHud) { drawHouseCamInset(ctx, assets, state); drawGoldSeamLegend(ctx, state.seams.length, state.currentEnd); }
-  drawDeliveryCard(ctx, state, isFullHud ? 'full' : isImpact3D ? 'impact' : cameraRig.mode);
+  drawDeliveryCard(ctx, state, isFullHud ? 'full' : isClean3D ? 'seam' : cameraRig.mode);
   drawRuleNotices(ctx, state);
   drawBottomControlStrip(ctx, state, isHumanTurn(), replayRecorder.playing);
   drawSummaryOverlay(ctx, state, isFullHud ? 'full' : cameraRig.mode);
